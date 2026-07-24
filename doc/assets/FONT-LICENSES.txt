@@ -1,0 +1,26 @@
+CodexScopeSans.ttf
+==================
+
+This report font is a mechanically merged TrueType font used only to provide
+one embeddable sans-serif face for mixed Latin and Simplified Chinese text.
+
+Sources
+-------
+
+1. DejaVu Sans
+   Source file: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+   License: DejaVu Fonts license (derived from Bitstream Vera)
+   Local license text: /usr/share/doc/fonts-dejavu-core/copyright
+
+2. Droid Sans Fallback
+   Source file: /usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf
+   License: Apache License 2.0
+   Local license text: /usr/share/doc/fonts-droid-fallback/copyright
+
+Modification
+------------
+
+DejaVu Sans supplies Latin, digits and symbols. Droid Sans Fallback supplies
+CJK glyphs. Droid's units-per-em were scaled from 256 to 2048; layout and
+vertical-metrics tables not required by ReportLab were removed before merging.
+The resulting font is embedded as subsets in the generated PDF.

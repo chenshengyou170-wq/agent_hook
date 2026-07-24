@@ -1,0 +1,184 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from .storage import RunLayout, json_load
+
+
+_MAX_DISPLAY_TEXT = 800
+
+
+def _text(value: object, limit: int = _MAX_DISPLAY_TEXT) -> str:
+    rendered = str(value or "")
+    if len(rendered) > limit:
+        return rendered[: limit - 1] + "…"
+    return rendered
+
+
+def _function_dict(value: Any) -> dict[str, Any]:
+    if isinstance(value, dict):
+        return {
+            "path": _text(value.get("path"), 300),
+            "name": _text(value.get("name"), 300),
+            "role": _text(value.get("role"), 80),
+            "start_line": value.get("start_line"),
+            "end_line": value.get("end_line"),
+            "confidence": value.get("confidence"),
+        }
+    return {"path": "", "name": _text(value), "role": ""}
+
+
+def _display_event(action: dict[str, Any]) -> dict[str, Any]:
+    start = action.get("timestamp_start_ns", action.get("start_mono_ns"))
+    end = action.get("timestamp_end_ns", action.get("end_mono_ns", start))
+    functions = [_function_dict(item) for item in action.get("affected_functions") or []]
+    read_functions = [_function_dict(item) for item in action.get("read_functions") or []]
+    for function in read_functions:
+        # Semantic enrichers may omit the role because the container already
+        # carries that meaning.  Keep reads out of the modification count.
+        function["role"] = function.get("role") or "read"
+    functions.extend(read_functions)
+    unique: dict[tuple[object, ...], dict[str, Any]] = {}
+    for function in functions:
+        key = (function.get("path"), function.get("name"), function.get("role"))
+        unique[key] = function
+    return {
+        "event_id": _text(action.get("event_id") or action.get("action_id"), 200),
+        "seq": action.get("seq"),
+        "source": _text(action.get("source"), 80),
+        "source_event": _text(action.get("source_event"), 120),
+        "action_type": _text(action.get("action_type") or action.get("kind"), 100),
+        "actor": _text(action.get("actor") or "main_agent", 120),
+        "phase": _text(action.get("phase"), 40),
+        "status": _text(action.get("status"), 40),
+        "start_ns": start,
+        "end_ns": end,
+        "duration_ms": action.get("duration_ms"),
+        "tool": _text(action.get("tool"), 160),
+        "operation": _text(action.get("operation") or action.get("command"), 800),
+        "cwd": _text(action.get("cwd"), 300),
+        "targets": [_text(value, 300) for value in action.get("targets") or []][:50],
+        "affected_files": [_text(value, 300) for value in action.get("affected_files") or []][:50],
+        "attempted_files": [_text(value, 300) for value in action.get("attempted_files") or []][:50],
+        "functions": list(unique.values())[:100],
+        "trigger": _text(action.get("trigger"), 300),
+        "trigger_confidence": action.get("trigger_confidence"),
+        "test_outcome": _text(action.get("test_outcome"), 40),
+        "anomalies": [_text(value, 200) for value in action.get("anomalies") or []][:20],
+    }
+
+
+def _safe_json(value: Any) -> str:
+    return (
+        json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        .replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def render_timeline(run_dir: Path, actions: list[dict[str, Any]] | None = None) -> Path:
+    layout = RunLayout.open(run_dir)
+    if actions is None:
+        if layout.enriched.exists():
+            actions = json_load(layout.enriched)
+        else:
+            from .storage import iter_jsonl
+
+            actions = list(iter_jsonl(layout.events))
+    manifest = json_load(layout.manifest) if layout.manifest.exists() else {}
+    graph = json_load(layout.graph) if layout.graph.exists() else {"nodes": [], "edges": []}
+    display_events = [_display_event(action) for action in actions]
+    report_data = {
+        "manifest": {
+            "run_id": manifest.get("run_id"),
+            "status": manifest.get("status"),
+            "codex_version": manifest.get("codex_version"),
+            "model_requested": manifest.get("model_requested"),
+            "model_resolved": manifest.get("model_resolved"),
+            "git_head": manifest.get("git_head"),
+            "git_branch": manifest.get("git_branch"),
+            "prompt_sha256": manifest.get("prompt_sha256"),
+            "started_at": manifest.get("started_at"),
+            "completed_at": manifest.get("completed_at") or manifest.get("finished_at"),
+            "error": _text(manifest.get("error"), 500),
+        },
+        "events": display_events,
+        "graph": {
+            "nodes": [
+                {key: node.get(key) for key in ("id", "type", "label", "status")}
+                for node in (graph.get("nodes") or [])[:5000]
+            ],
+            "edges": [
+                {key: edge.get(key) for key in ("source", "target", "type", "confidence", "evidence")}
+                for edge in (graph.get("edges") or [])[:10000]
+            ],
+        },
+    }
+    output = layout.root / "timeline.html"
+    output.write_text(_timeline_document(_safe_json(report_data)), encoding="utf-8")
+    return output
+
+
+def _timeline_document(payload: str) -> str:
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>CodexScope run</title>
+<style>
+:root{{--bg:#0b1020;--panel:#121a2c;--line:#293550;--text:#eef3ff;--muted:#9caccc;--ok:#4fd1a1;--bad:#ff6b7a;--warn:#ffbf69;--accent:#6da8ff}}
+*{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}}
+header{{padding:22px 28px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,16,32,.96);z-index:3}}
+h1{{font-size:22px;margin:0 0 5px}}h2{{font-size:17px;margin:0 0 12px}}.muted{{color:var(--muted)}}main{{padding:20px 28px;display:grid;gap:18px}}
+.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}}.card,.panel{{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}}
+.card strong{{display:block;font-size:20px;margin-top:3px}}.controls{{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px}}
+input,select{{background:#0c1426;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 9px}}
+.event{{display:grid;grid-template-columns:150px minmax(180px,1fr);gap:5px 12px;padding:10px 0;border-top:1px solid var(--line)}}
+.event:first-child{{border-top:0}}.event-title{{font-weight:650}}.event-meta{{color:var(--muted);font-size:12px}}.track{{height:12px;background:#0b1324;border-radius:7px;position:relative;overflow:visible}}
+.bar{{position:absolute;height:12px;min-width:3px;border-radius:7px;background:var(--accent)}}.bar.failed,.bar.interrupted{{background:var(--bad)}}.bar.incomplete,.bar.running{{background:var(--warn)}}
+.detail{{font:12px/1.5 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere}}.tags{{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}}.tag{{background:#1b2841;color:#cdd9ef;border-radius:99px;padding:2px 7px;font-size:11px}}
+table{{border-collapse:collapse;width:100%}}th,td{{text-align:left;padding:7px;border-bottom:1px solid var(--line)}}th{{color:var(--muted)}}.error{{color:var(--bad)}}
+</style></head><body>
+<header><h1>CodexScope</h1><div id="subtitle" class="muted">Loading trace…</div></header>
+<main><section class="cards" id="cards"></section>
+<section class="panel"><h2>Action timeline</h2><div class="controls"><input id="search" placeholder="Search tool, target, function"><select id="type"><option value="">All action types</option></select><select id="status"><option value="">All statuses</option></select></div><div id="timeline"></div></section>
+<section class="panel"><h2>Function heatmap</h2><table><thead><tr><th>Function</th><th>Reads</th><th>Modifications</th><th>Events</th></tr></thead><tbody id="functions"></tbody></table></section>
+<section class="panel"><h2>Provenance edges</h2><table><thead><tr><th>Relation</th><th>Source</th><th>Target</th><th>Confidence</th></tr></thead><tbody id="edges"></tbody></table></section></main>
+<script id="trace-data" type="application/json">{payload}</script>
+<script>
+const data=JSON.parse(document.getElementById('trace-data').textContent);const events=data.events||[];const manifest=data.manifest||{{}};
+const escText=v=>String(v??'');document.getElementById('subtitle').textContent=`${{manifest.status||'unknown'}} · ${{manifest.codex_version||'Codex version unknown'}} · ${{manifest.git_head||'Git head unknown'}}`;
+const failed=events.filter(e=>['failed','interrupted','incomplete'].includes(e.status)).length;const functions=new Map();
+for(const event of events)for(const fn of event.functions||[]){{const key=`${{fn.path}}::${{fn.name}}`;const row=functions.get(key)||{{reads:0,writes:0,events:0}};row.events++;if(fn.role==='read')row.reads++;else row.writes++;functions.set(key,row)}}
+const cardData=[['Events',events.length],['Functions',functions.size],['Problems',failed],['Graph edges',(data.graph?.edges||[]).length]];const cards=document.getElementById('cards');for(const [name,value] of cardData){{const el=document.createElement('div');el.className='card';const label=document.createElement('span');label.className='muted';label.textContent=name;const strong=document.createElement('strong');strong.textContent=value;el.append(label,strong);cards.append(el)}}
+const type=document.getElementById('type'),status=document.getElementById('status');for(const value of [...new Set(events.map(e=>e.action_type).filter(Boolean))].sort())type.add(new Option(value,value));for(const value of [...new Set(events.map(e=>e.status).filter(Boolean))].sort())status.add(new Option(value,value));
+const starts=events.map(e=>Number(e.start_ns)).filter(Number.isFinite),ends=events.map(e=>Number(e.end_ns)).filter(Number.isFinite);const origin=starts.reduce((best,value)=>Math.min(best,value),Infinity);const safeOrigin=Number.isFinite(origin)?origin:0;const last=ends.reduce((best,value)=>Math.max(best,value),-Infinity);const total=Math.max(1,(Number.isFinite(last)?last:safeOrigin)-safeOrigin);
+function renderEvents(){{const q=document.getElementById('search').value.toLowerCase(),t=type.value,s=status.value,out=document.getElementById('timeline');out.replaceChildren();for(const e of events){{const hay=JSON.stringify([e.tool,e.operation,e.targets,e.affected_files,e.attempted_files,e.functions]).toLowerCase();if((q&&!hay.includes(q))||(t&&e.action_type!==t)||(s&&e.status!==s))continue;const row=document.createElement('div');row.className='event';const left=document.createElement('div'),right=document.createElement('div');const title=document.createElement('div');title.className='event-title';title.textContent=`#${{e.seq}} ${{e.action_type}}`;const meta=document.createElement('div');meta.className='event-meta';meta.textContent=`${{e.actor}} · ${{e.status||e.phase}} · ${{e.source}}`;left.append(title,meta);const track=document.createElement('div');track.className='track';const bar=document.createElement('div');bar.className=`bar ${{e.status}}`;const st=Number(e.start_ns),en=Number(e.end_ns);bar.style.left=`${{Math.max(0,Math.min(99.5,100*(st-safeOrigin)/total))}}%`;bar.style.width=`${{Math.max(.35,Math.min(100,100*Math.max(0,en-st)/total))}}%`;track.append(bar);const detail=document.createElement('div');detail.className='detail';detail.textContent=e.operation||e.tool||e.source_event;const tags=document.createElement('div');tags.className='tags';for(const value of [...(e.targets||[]),...(e.affected_files||[]),...(e.attempted_files||[]).map(path=>`attempted:${{path}}`),...(e.functions||[]).map(f=>`${{f.path}}::${{f.name}}`)].slice(0,12)){{const tag=document.createElement('span');tag.className='tag';tag.textContent=value;tags.append(tag)}}right.append(track,detail,tags);row.append(left,right);out.append(row)}}}}
+for(const el of [document.getElementById('search'),type,status])el.addEventListener('input',renderEvents);renderEvents();
+const fnBody=document.getElementById('functions');for(const [name,row] of [...functions.entries()].sort((a,b)=>b[1].events-a[1].events).slice(0,300)){{const tr=document.createElement('tr');for(const value of [name,row.reads,row.writes,row.events]){{const td=document.createElement('td');td.textContent=value;tr.append(td)}}fnBody.append(tr)}}
+const edgeBody=document.getElementById('edges');for(const edge of (data.graph?.edges||[]).slice(0,500)){{const tr=document.createElement('tr');for(const value of [edge.type,edge.source,edge.target,edge.confidence??'']){{const td=document.createElement('td');td.textContent=escText(value);tr.append(td)}}edgeBody.append(tr)}}
+</script></body></html>"""
+
+
+def render_comparison(out_dir: Path, comparison: dict[str, Any]) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    payload = _safe_json(comparison)
+    output = out_dir / "comparison.html"
+    output.write_text(
+        f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>CodexScope comparison</title>
+<style>body{{font:14px/1.45 system-ui;margin:24px;color:#172033}}.warning{{background:#fff3cd;border:1px solid #e5c65c;padding:10px;margin:8px 0;border-radius:6px}}table{{border-collapse:collapse;width:100%;margin-top:18px}}td,th{{padding:7px;border:1px solid #ccd3df;text-align:left;vertical-align:top}}code{{overflow-wrap:anywhere}}</style></head><body>
+<h1>CodexScope run comparison</h1><div id="warnings"></div><p id="summary"></p><table><thead><tr><th>Operation</th><th>Run A</th><th>Run B</th><th>Difference</th></tr></thead><tbody id="rows"></tbody></table>
+<script id="comparison-data" type="application/json">{payload}</script><script>
+const data=JSON.parse(document.getElementById('comparison-data').textContent);const warnings=document.getElementById('warnings');for(const value of data.warnings||[]){{const el=document.createElement('div');el.className='warning';el.textContent=value;warnings.append(el)}}
+document.getElementById('summary').textContent=`A: ${{data.token_count_a??0}} actions · B: ${{data.token_count_b??0}} actions · first divergence: ${{data.first_divergence?.index??'none'}}`;
+const body=document.getElementById('rows');for(const op of data.operations||[]){{const tr=document.createElement('tr');for(const value of [op.op,op.a?.label||op.a?.signature||'',op.b?.label||op.b?.signature||'',op.attribute_difference?'attributes differ':'']){{const td=document.createElement('td');const code=document.createElement('code');code.textContent=String(value);td.append(code);tr.append(td)}}body.append(tr)}}
+</script></body></html>""",
+        encoding="utf-8",
+    )
+    return output

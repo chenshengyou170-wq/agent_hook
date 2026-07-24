@@ -1,0 +1,667 @@
+# CodexScope
+
+CodexScope is a cross-layer action provenance and function-level diagnosis toolkit for Codex runs. It combines the Codex app-server stream, optional lifecycle hooks, opt-in Python/C runtime instrumentation, optional Linux inotify workspace observation, and an opt-in Linux `strace` audit of the app-server process tree; maps file and command activity to source functions; builds an attributed provenance graph; and compares two runs using semantic action fingerprints.
+
+The current implementation focuses on a complete local core loop:
+
+```text
+Codex app-server + lifecycle hooks + optional Python/C runtime
+       + optional Linux inotify / process-tree strace
+                         ↓
+             bounded, redacted journals
+                ↓
+      lifecycle event reducer
+                ↓
+   Git versions + function mapper
+                ↓
+       provenance graph + report
+                ↓
+         semantic run comparison
+```
+
+Python frame profiling, the dynamically linked Linux/ELF C/C++ `-finstrument-functions` runtime, bounded Linux inotify path observation, and bounded Linux `strace` process-tree auditing are implemented as explicit opt-ins. The `strace` backend supplies kernel-observed PID/TID, selected file/process/network syscalls, and endpoint metadata for the managed app-server and descendants. OpenTelemetry and privileged machine-wide audit/eBPF adapters remain future work, not dependencies of the core collector.
+
+## Why both app-server and hooks?
+
+- The app-server stream is the primary source for thread, turn, item, plan, diff, command, file-change, MCP, dynamic-tool, hook, and subagent lifecycle events.
+- Lifecycle hooks provide an independent observation at policy boundaries such as `PreToolUse`, `PermissionRequest`, `PostToolUse`, compaction, subagent start/stop, and turn stop.
+- Runtime instrumentation is a third evidence source: it observes actual project-function activation spans and their nearest tracked parent activation. It is separate from Codex lifecycle hooks.
+- The Linux `strace` backend is operating-system evidence for the managed app-server process tree. It records selected file access, process creation/execution, and network syscalls with PID/TID identity, without saving read/write buffers or network payloads.
+- A hook invocation is evidence, not automatic proof of causality. Lifecycle ownership uses `CONTAINS`; only explicit semantic trigger evidence produces `TRIGGERS`.
+
+CodexScope does not patch or reverse engineer the Codex binary. Its Codex integration uses the supported [Codex hooks](https://learn.chatgpt.com/docs/hooks) and [app-server](https://learn.chatgpt.com/docs/app-server) interfaces. Python tracing is injected into opted-in child interpreters; C/C++ tracing requires explicitly rebuilding the target with compiler instrumentation.
+
+## Install
+
+Python 3.11 or newer is required. With `uv` (recommended for contributors):
+
+```bash
+uv sync --extra test
+source .venv/bin/activate
+codex --version
+codexscope --help
+```
+
+Or install the editable package with `pip`:
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+# Contributors running the test suite can instead use: pip install -e '.[test]'
+codex --version
+codexscope --help
+```
+
+Both installation paths resolve the `websockets` dependency used by the
+interactive Unix-socket gateway; it does not need to be installed separately.
+
+## Interactive monitoring (recommended)
+
+Interactive monitoring keeps the normal Codex terminal UI in one terminal while
+CodexScope records and summarizes its app-server traffic in another. It currently
+requires a Unix-like system with Unix-domain sockets and a Codex CLI that supports
+both `codex app-server --listen unix://...` and `codex --remote unix://...`. The
+Codex app-server and its remote transport are still experimental interfaces, so a
+future Codex CLI release may require compatibility updates. Native Windows is not
+supported by this mode.
+
+In terminal 1, change to the workspace you want Codex to use and start the
+monitor:
+
+```bash
+cd /path/to/workspace
+codexscope monitor
+```
+
+`monitor` starts a private Codex app-server, places a transparent local gateway
+in front of it, and prints the run directory, Unix-socket endpoint, and exact
+attach command when it is ready. The current directory is the observed workspace;
+use `-C` or `--repo` to select another one:
+
+```bash
+codexscope monitor -C /path/to/workspace
+```
+
+In terminal 2, start the regular Codex TUI through that gateway:
+
+```bash
+codexscope attach
+```
+
+`attach` reads the active monitor's private registry and replaces itself with a
+command equivalent to:
+
+```bash
+codex --remote unix:///private/path/codexscope.sock -C /path/to/workspace
+```
+
+The socket path is generated automatically, so the displayed path does not need
+to be copied between terminals. TUI options can be forwarded after `--`, and the
+resolved command can be inspected without launching Codex:
+
+```bash
+codexscope attach -- --model MODEL
+codexscope attach --print-command -- --model MODEL
+```
+
+Use Codex normally in terminal 2, including multiple prompts and interactive
+approval decisions. When the session is finished, exit the TUI, then press
+Ctrl-C in terminal 1. CodexScope stops the gateway and app-server, drains pending
+snapshot/function records, processes the trace, and prints the resulting
+`timeline.html` path. Stopping the monitor during an active turn still attempts
+to produce a partial report, but the manifest records the run as interrupted.
+
+By default, the monitor remains available after a TUI disconnects, so another
+TUI can attach later to the same monitored app-server. Add `--once` to finalize
+automatically when the first connected TUI disconnects:
+
+```bash
+codexscope monitor --once
+```
+
+Only one CodexScope monitor is registered for the current user, and its gateway
+accepts only one active TUI at a time. A concurrent second TUI is rejected; after
+the active TUI disconnects, a later one may connect unless `--once` was used.
+
+### Interactive monitor options
+
+Without `--out`, traces are created below
+`$XDG_STATE_HOME/codexscope/runs/`, or
+`~/.local/state/codexscope/runs/` when `XDG_STATE_HOME` is unset. Each directory
+has a name such as `interactive-20260721-143000-a1b2c3d4`. If that state location
+would be inside the observed workspace, CodexScope falls back to a private
+directory below the system temporary directory.
+
+Use an explicit output directory when needed:
+
+```bash
+codexscope monitor \
+  -C /path/to/workspace \
+  --out /private/path/outside/workspace/runs/interactive-a
+```
+
+As with non-interactive `run`, an explicit output directory must be outside the
+observed workspace and must be new or empty. Other useful options are:
+
+```text
+--once                       finalize after the first connected TUI disconnects
+--socket PATH                use this non-existing public Unix socket path
+--include-sensitive          retain prompt/message text after credential redaction
+--no-schema                  skip the installed app-server schema snapshot
+--function-trace MODE        off, CPython, pre-instrumented C/C++, or both
+--function-max-calls N       per-process activation cap (default: 100000)
+--file-audit MODE            off, fail-open auto detection, or strict inotify
+--file-audit-max-events N    persisted path-event cap (default: 100000)
+--os-audit MODE              off, fail-open auto detection, or strict strace
+--os-audit-max-events N      persisted syscall-event cap (default: 200000)
+--capture-surfaced-reasoning retain reasoning exposed by app-server, when available
+--codex-bin PATH             use a particular Codex executable
+```
+
+Function tracing is off by default. `--function-trace python` is inherited by
+CPython programs launched by Codex tools; `c` still requires a target explicitly
+built with the supplied `-finstrument-functions` runtime, and `all` enables both.
+The same platform, data-model, and instrumentation limitations described under
+[Capture one run](#capture-one-run) and
+[Runtime function tracing](doc/RUNTIME_FUNCTION_TRACE.md) apply.
+
+Unlike `codexscope run`, interactive `monitor` does not require Git or a clean
+worktree. It snapshots the workspace as it exists when monitoring begins, so
+pre-existing dirty or untracked content is part of the baseline. The report then
+describes observed changes relative to that starting state. The output directory
+must still remain outside the workspace so CodexScope does not monitor its own
+artifacts.
+
+In a Git worktree, the interactive snapshot set consists of tracked files plus
+non-ignored untracked files; ignored build outputs are excluded. In a non-Git
+folder, CodexScope walks the workspace while skipping common dependency, cache,
+and build directories. A snapshot is the closest version visible at an
+`item/completed` boundary, not a filesystem transaction: writes from concurrent
+tools or background processes can overlap that boundary. The final reconcile
+still records net changes that could not be assigned safely to one tool.
+
+### Observe concurrent and background file changes (Linux preview)
+
+The optional inotify observer fills the largest gap between tool-boundary
+snapshots: it records workspace path notifications while a tool is still
+running and while unrelated background processes are active. Enable the
+fail-open mode in terminal 1, then attach normally in terminal 2:
+
+```bash
+# terminal 1
+cd /path/to/workspace
+codexscope monitor --file-audit auto
+
+# terminal 2
+codexscope attach
+```
+
+`auto` is the practical default for this preview: on unsupported hosts or a
+startup failure, the Codex session continues and the manifest/report records
+that file observation was unavailable. `--file-audit inotify` is strict: an
+unavailable observer or a detected runtime observation gap makes the monitored
+run fail instead of silently presenting an incomplete audit. The feature is
+off unless requested.
+
+The observer recursively watches the selected workspace for create, modify,
+close-write, attribute, delete, and move notifications, including directories
+created after startup. Common dependency, cache, VCS, and build directories are
+excluded. Raw records are bounded by `--file-audit-max-events` and written to
+`raw/filesystem.jsonl`; a short debounce window triggers a follow-up workspace
+scan. A file that is created and deleted before a scan can therefore remain in
+the raw path-event journal even though no content version survives. Subsequent
+scans that observe durable byte changes are represented as observer evidence,
+not automatically as a tool write.
+
+The inotify layer by itself is not hidden-chain-of-thought capture or a security
+audit boundary. It supplies paths and event masks, not the responsible PID,
+syscall, user intent, or network activity. Overlapping tools are marked
+ambiguous, and activity outside a unique tool interval remains unattributed.
+Kernel queue overflow, watch limits, record limits, watcher failure, or dropped
+snapshot windows mark the run's file-audit section as degraded; the HTML report
+surfaces that warning. The observer needs no root privilege, is Linux-only,
+excludes configured directories, can miss races around newly created trees,
+and is not tamper-resistant.
+
+See [Linux file observation](doc/FILE_AUDIT.md) for the attribution rules,
+artifacts, status meanings, and troubleshooting checklist.
+
+### Audit the managed process tree with strace (Linux preview)
+
+The optional OS-audit backend starts the private Codex app-server under
+`strace -f`. It follows descendants created by that app-server, including tool
+subprocesses and background children that stay in the tree. Use two terminals
+exactly as in the normal interactive workflow:
+
+```bash
+# terminal 1
+cd /path/to/workspace
+codexscope monitor --os-audit auto
+
+# terminal 2
+codexscope attach
+```
+
+The three modes have intentionally different failure behavior:
+
+- `off` is the default and does not start `strace`.
+- `auto` attempts collection. If `strace` is unavailable or a known collection
+  gap occurs, the Codex session continues and the run is marked `unavailable`
+  or `degraded`.
+- `strace` is strict. Startup failure or a known gap makes the monitor fail;
+  any partial journal and diagnostics are retained.
+
+Set the persisted record limit with `--os-audit-max-events` (default `200000`,
+valid range `1..10000000`). Reaching the limit is an explicit collection gap,
+not silent truncation. Strict mode therefore fails that run. `auto` keeps the
+partial result and labels it degraded.
+
+The raw journal also has a fixed 64 MiB cap. Whichever limit is reached first
+is recorded in the collector summary; the CLI currently exposes only the event
+limit.
+
+Each normalized syscall carries the observed PID and TID, with PPID and process
+name when they can be resolved. The selected syscall set covers read-only opens
+and reads, writes, `execve`/`execveat`, fork/clone activity, and socket/network
+operations such as connect, accept, send, and receive. File descriptors, byte
+counts, return values, errno, duration, paths, and decoded endpoint addresses
+are retained when available. The OS-audit journal deliberately does not retain
+read/write buffer contents or network payloads; encrypted traffic is not
+decrypted, and an IP/port does not reveal an HTTPS URL.
+
+This is a process-tree audit, not a machine-wide audit. It starts with the
+managed app-server and follows descendants created after tracing begins. It
+does not attach to a pre-existing shell, daemon, build worker, or any unrelated
+process. Without a privileged audit/eBPF service, enabling this option as an
+ordinary user cannot fill that gap. Pair it with `--file-audit auto` when you
+also want inotify path notifications from unrelated processes that modify the
+workspace; those extra inotify events still have no PID identity unless a
+matching process-tree syscall is observed.
+
+The two observers can be enabled together, and surfaced app-server reasoning
+can be retained separately:
+
+```bash
+codexscope monitor \
+  -C /path/to/workspace \
+  --file-audit auto \
+  --os-audit auto \
+  --os-audit-max-events 200000 \
+  --capture-surfaced-reasoning
+```
+
+`--capture-surfaced-reasoning` asks Codex to expose reasoning events that the
+app-server makes available and retains only those surfaced events after
+credential redaction. Availability depends on Codex, the model, and the
+provider. It cannot expose or reconstruct private hidden chain-of-thought, and
+the absence of a surfaced event is not evidence that no internal reasoning
+occurred.
+
+See [Linux process-tree OS audit](doc/OS_AUDIT.md) for the raw schema, process
+scope, gap rules, privacy considerations, and troubleshooting steps.
+
+### Privacy and observation boundary
+
+The gateway records the JSON-RPC messages that the attached TUI and its managed
+app-server exchange. It can combine those messages with workspace snapshots,
+configured lifecycle hooks, explicitly enabled Python/C runtime tracing,
+optional inotify path notifications, and optional PID/syscall observations from
+the managed app-server descendant tree. It does not expose hidden
+chain-of-thought, guarantee the internal behavior of hosted tools, observe
+pre-existing or unrelated operating-system processes, provide machine-wide
+network auditing, or capture Codex sessions that were started without
+`codexscope attach` (or the printed equivalent `codex --remote` command).
+
+Prompt and message text is omitted by default while hashes, lengths, structured
+metadata, tool activity, and protocol lifecycle information remain available.
+`--include-sensitive` retains more prompt/message text. The narrower
+`--capture-surfaced-reasoning` retains only app-server reasoning events that are
+actually surfaced. Recursive credential redaction remains enabled in both
+cases. Treat the entire trace directory as private: it may contain commands,
+paths, diffs, endpoint addresses, snapshots, tool results, and other project
+data. The HTML report is intentionally narrower than the raw trace and does not
+claim to contain “all information” about a Codex execution.
+
+## Configure lifecycle hooks
+
+Lifecycle hooks are optional and are not required for Python/C runtime function tracing. You can skip this section for the first runtime smoke test.
+
+Copy the example and merge its `[[hooks.*]]` tables into either the user configuration or a trusted project's configuration:
+
+```bash
+codexscope hooks-example --out /tmp/codexscope-hooks.toml
+```
+
+The example collector reads one JSON object from stdin, recursively redacts credentials, bounds payload size, appends one locked JSONL record, emits nothing on stdout, and returns success on telemetry failure by default. Hook commands are intentionally short because current command hooks are synchronous.
+
+For ordinary Codex sessions, set the spool before starting Codex:
+
+```bash
+export CODEXSCOPE_HOOK_SPOOL=/private/path/outside/repo/hooks.jsonl
+codex
+```
+
+For an always-on user hook without a shell environment variable, configure the
+hook command with a fallback destination:
+
+```text
+env CODEXSCOPE_FUNCTION_TRACE_SUPPRESS=1 \
+  /absolute/path/to/python -m codexscope.hook_collector \
+  --default-out /private/path/outside/repo/hooks.jsonl
+```
+
+The destination priority is `--out`, then `CODEXSCOPE_HOOK_SPOOL`, then
+`--default-out`. This lets `codexscope run` keep each run's hooks in its own
+trace directory while ordinary Codex sessions use the persistent fallback.
+
+`codexscope run` sets the spool variable for its app-server child automatically. The packaged hook example sets `CODEXSCOPE_FUNCTION_TRACE_SUPPRESS=1` so an enabled Python runtime tracer cannot trace its own hook telemetry process. Project hooks still require a trusted project, and non-managed hook definitions must be reviewed in Codex before they run.
+
+## Capture one run
+
+Use a disposable, clean Git worktree. The output directory must be outside the observed repository and must be new or empty.
+
+```bash
+codexscope run \
+  --repo /absolute/path/to/clean/worktree \
+  --prompt "Fix the failing parser test and run the relevant tests." \
+  --out /absolute/path/outside/repo/runs/run-a
+```
+
+Useful options:
+
+```text
+--model MODEL               request a model and record thread-start resolution
+--timeout SECONDS           interrupt a run that exceeds the limit
+--include-sensitive         retain prompt/message text after credential redaction
+--no-schema                 skip the installed app-server schema snapshot
+--function-trace MODE       off, CPython, pre-instrumented C/C++, or both
+--function-max-calls N      per-process activation cap, 1..10000000 (default: 100000)
+```
+
+By default, conversation text in app-server messages and hook records is omitted
+after CodexScope records a SHA-256 digest and length. Nested thread histories,
+agent messages, plan/reasoning fields, and prompt-bearing content receive the
+same treatment. Command and tool data remain available for analysis, but are
+recursively scrubbed for common credential forms. `--include-sensitive` retains
+conversation text after credential scrubbing; it does not disable credential
+redaction. Sensitive raw/JSON artifacts use mode `0600` where supported.
+Run/comparison directories use mode `0700`; generated HTML is protected by that
+private parent directory but does not currently force its own mode.
+
+Runtime tracing is deliberately off by default. A Python trace run normally needs no source changes; choose a prompt that definitely starts a CPython program from the worktree:
+
+```bash
+codexscope run \
+  --repo /absolute/path/to/clean/worktree \
+  --prompt "Execute python3 trace_smoke.py exactly once. Do not edit files." \
+  --out /private/runs/parser-runtime \
+  --function-trace python
+```
+
+The script should already be committed in the clean worktree and should call at least one known project function. The Python backend uses `sitecustomize` plus `sys.setprofile` and records only repo-local frame identity, source location, timestamps, process/thread IDs, and activation ancestry. It never records arguments, locals, return values, or exception messages, and it declines installation when another system or threading profiler is already active.
+
+For C/C++, first export the runtime and configure the target build before starting the run:
+
+```bash
+codexscope runtime-c-files --out /private/build/codexscope-runtime-v1
+
+# Compile the runtime without -finstrument-functions. Compile every target
+# translation unit you want to observe with -g -finstrument-functions, then
+# link the runtime object/shared library into the executable or DSO.
+
+codexscope run \
+  --repo /absolute/path/to/clean/worktree \
+  --prompt "Run ./build/app with the reproducer input." \
+  --out /private/runs/native-runtime \
+  --function-trace c
+```
+
+`--function-trace c` starts the collector and injects its environment; it does not modify compiler or linker flags. `all` enables the Python bootstrap and accepts events from already-instrumented C/C++ targets. The current native backend requires dynamically linked Linux/ELF modules and `addr2line` during processing; fully static ELF is not supported. The target must run before `codexscope run` returns and inherit the local collector socket. See [Runtime function tracing](doc/RUNTIME_FUNCTION_TRACE.md) for complete GCC/Clang, Make and CMake commands, result queries, call-stack semantics, security boundaries, performance effects, and bypass conditions.
+
+`codexscope run` automatically processes captured raw data. A quick runtime result check is:
+
+```bash
+python3 - /private/runs/parser-runtime <<'PY'
+import json, sys
+from pathlib import Path
+
+run = Path(sys.argv[1])
+summary = json.loads((run / "summary.json").read_text())
+print("runtime calls:", summary["runtime_function_calls"])
+print("paired calls:", summary["runtime_function_calls"] - summary["runtime_incomplete_calls"])
+print("incomplete calls:", summary["runtime_incomplete_calls"])
+print("unique functions:", summary["unique_executed_functions"])
+PY
+```
+
+Runtime activations remain in `events.jsonl`, `enriched.json`, and the full provenance graph and are also shown as process/thread-scoped call chains in `timeline.html`. The report preserves the nearest tracked parent relation, activation IDs, symbol evidence, anomalies, and conservative command correlation. Semantic `compare` still omits runtime activations. High-volume details use deterministic representative samples while cards and aggregation use the complete canonical event set; every section reports total, displayed, and sampled-omitted counts. Raw limits do not bound processed JSON or graph size, so lower `--function-max-calls` for call-heavy or multi-process workloads.
+
+## Process or compare runs
+
+`run` already invokes processing after capture. Use `process` to rebuild derived artifacts from an existing raw trace without re-running the target:
+
+```bash
+codexscope process --run-dir /path/to/run-a
+
+# Local-only report server
+codexscope serve --run-dir /path/to/run-a
+
+# Explicitly expose the report to a trusted intranet
+codexscope serve --run-dir /path/to/run-a --host 0.0.0.0 --port 8000
+
+codexscope compare \
+  /path/to/run-a \
+  /path/to/run-b \
+  --out /path/to/comparisons/a-vs-b
+```
+
+`serve` exposes only `timeline.html`; raw JSON, snapshots, directory listings,
+and path traversal are refused. It defaults to `127.0.0.1`. Binding to
+`0.0.0.0` has no authentication and no TLS, so use it only behind a trusted
+LAN/firewall and stop the process when inspection is complete.
+
+### Build the all-features showcase
+
+The repository includes a composed report for quickly inspecting every UI
+section even though the committed Hook, runtime, and OS-audit captures came
+from different tests:
+
+```bash
+.venv/bin/python test/unified-showcase/build_showcase.py
+.venv/bin/codexscope serve \
+  --run-dir test/unified-showcase/run \
+  --host 0.0.0.0 \
+  --port 8000
+```
+
+Open `http://<LAN-IP>:8000/timeline.html`. The page labels every source dataset
+and deliberately creates no cross-dataset causal edge. See
+[`test/unified-showcase/README.md`](test/unified-showcase/README.md) for its
+data sources and trust boundary.
+
+Comparison reports warnings when the Git commit, prompt hash, recorded model,
+Codex version, effective-config fingerprint, protocol-schema fingerprint,
+terminal status, runtime trace, file audit, or process-tree OS audit differs.
+These warnings do not stop semantic alignment; high-volume `os_syscall` rows are
+kept in each run rather than aligned as semantic actions. `--model` requests a
+model and records the app-server thread-start result; it does not make execution
+deterministic or detect a model change later in the turn.
+
+## Run artifacts
+
+```text
+run-a/
+├── manifest.json                 run state and reproducibility metadata
+├── environment.json              redacted effective Codex configuration
+├── raw/
+│   ├── appserver.jsonl           redacted bidirectional protocol envelopes
+│   ├── appserver.stderr.log      private app-server/runtime diagnostics
+│   ├── hooks.jsonl               independent lifecycle hook observations
+│   ├── functions.jsonl           opt-in Python/C enter/exit observations (when enabled)
+│   ├── filesystem.jsonl          bounded Linux path notifications (when enabled)
+│   └── os_audit.jsonl            bounded Linux process-tree syscall records (when enabled)
+├── protocol/                     schema generated by the installed Codex CLI
+├── snapshots/
+│   ├── baseline/                 Git-blob baseline; symlinks are never followed
+│   ├── items/                    content-addressed observed versions
+│   ├── index.jsonl               action-to-version observations
+│   └── reconciliation_summary.json snapshot scan/cache/hash metrics
+├── events.jsonl                  unified lifecycle events
+├── normalization_summary.json    counts and incomplete/invalid lifecycle anomalies
+├── function_trace_summary.json   runtime transport receive/loss stats (when enabled)
+├── file_audit_summary.json       inotify receive/loss/window stats (when enabled)
+├── os_audit_summary.json         strace receive/parse/loss stats (when enabled)
+├── enriched.json                 function/test/semantic annotations
+├── provenance_graph.json         attributed nodes and confidence-scored edges
+├── summary.json                  run-level diagnostic metrics
+└── timeline.html                 unified standalone observability report
+```
+
+The HTML report includes bounded, already-collected Hook detail payloads plus
+paths, commands, function identities, process metadata, and network endpoints.
+It still excludes non-Hook raw payloads, command output, and MCP results. Prompt
+or message fields are omitted by the default collector policy, but an earlier
+run captured with sensitive-data opt-in may retain more. Treat the report and
+the whole run directory as private, especially when using `serve`.
+
+## Unified event model
+
+Every normalized event includes a schema version and common correlation fields:
+
+```json
+{
+  "schema_version": "1.2",
+  "event_id": "item:019...",
+  "parent_event_id": "turn:019...",
+  "source": "app_server",
+  "source_event": "item/completed",
+  "phase": "completed",
+  "action_type": "command_execution",
+  "actor": "main_agent",
+  "thread_id": "thread_x",
+  "turn_id": "turn_x",
+  "item_id": "item_x",
+  "timestamp_start_ns": 1000,
+  "timestamp_end_ns": 1200,
+  "status": "failed",
+  "tool": "shell",
+  "operation": "pytest tests/test_parser.py",
+  "targets": ["tests/test_parser.py"],
+  "affected_files": [],
+  "affected_functions": [],
+  "trigger": null,
+  "trigger_confidence": null
+}
+```
+
+Started items without a matching terminal notification are retained as `incomplete`; failed and interrupted turns are never reported as successful runs.
+
+Runtime enter/exit observations with a valid activation identity become separate `source: "runtime"`, `action_type: "function_call"` events. They use `process_instance_id`, `runtime_thread_id`, `call_id`, `parent_call_id`, and `caller_event_id`; executed source identities live in `executed_functions`, never in `affected_functions`. A valid unmatched enter or exit is retained as `incomplete`. `process_id_verified=true` means the PID came from Unix peer credentials; otherwise PID/PPID remain cooperative self-report. App-server `processId` is preserved as an opaque connection-scoped handle, never treated as an OS PID. Unique strict command-window containment is correlated at confidence `0.75`; only when no strict candidate exists, a unique ±250 ms overlap is correlated at `0.60`. Multiple candidates are left unmatched.
+
+Linux OS-audit observations become separate `source: "os"`,
+`action_type: "os_syscall"` events. Their PID/TID identity comes from the
+`strace` syscall stream rather than the app-server's opaque `processId`; PPID
+and command name are best-effort process metadata. A syscall is linked to a
+tool only when exactly one compatible tool window contains it. That
+`CORRELATES_WITH` edge is temporal, non-causal evidence. Ambiguous overlaps are
+left unassigned. inotify path events can also correlate with a unique nearby
+write syscall on the same path, without changing either original observation.
+
+Tool-scoped lifecycle hooks carry a normalized `hook_event_name`,
+`hook_run_id`, and `tool_use_id`. Hook-spool inputs are joined only when their
+explicit `tool_use_id` exactly equals an observed app-server item ID in the
+compatible thread/turn scope. App-server hook run IDs remain opaque and are
+never parsed as tool IDs. Correlations use the first-class
+`related_event_id`, `correlation_kind`, `correlation_evidence`, and
+`correlation_confidence` fields;
+the original observations remain separate events while the normalization
+summary reports correlated Pre/Post spool pairs and hook events with IDs that
+did not match. Multiple compatible exact-ID targets are marked ambiguous rather
+than selected arbitrarily. Hook collection is fail-open, so a missing hook row
+does not prove that the lifecycle boundary did not occur.
+
+## Function and workspace mapping
+
+Static function mapping supports Python, C, and C++. It uses:
+
+- app-server `commandActions` paths before shell-text heuristics, with fallback expansion for `sh`/`bash`/`zsh -c` and `unknown` actions;
+- command `cwd` when resolving relative paths;
+- interval intersection for whole-file and line-range reads;
+- Git diff hunks against before/after snapshots for modifications;
+- Git-blob baselines so tracked symlinks cannot read host files;
+- content hashes after relevant command, file, MCP, and dynamic-tool actions to detect writes that were not emitted as `fileChange` items;
+- test command, exit status, and output evidence for test transitions, while keeping runner startup errors distinct from test failures.
+
+Concurrent or overlapping tools can make write ownership ambiguous. With the
+Linux observer enabled, raw path notifications and follow-up scans retain more
+of this activity, including background and transient changes, but do not invent
+causal ownership. Final reconciliation detects the resulting workspace state;
+neither reconciliation nor inotify guarantees that every change is attributed
+to the exact tool or process that produced it. With OS audit enabled, a matching
+app-server descendant syscall can add PID/TID and read/write evidence. Changes
+from processes outside that descendant tree remain path-only observations.
+
+The independent runtime layer captures real activation entry/exit and nearest tracked call ancestry:
+
+- CPython project frames through `sys.setprofile`/`threading.setprofile`;
+- dynamically linked Linux/ELF C/C++ translation units through `-finstrument-functions` (or Clang's `-finstrument-functions-after-inlining`) and the supplied runtime;
+- kernel-supplied Unix-socket sender PID where supported, with function identity still classified as cooperative/self-reported evidence;
+- offline C/C++ symbolization through `addr2line`, with the correct absolute address for non-PIE `ET_EXEC` files and module offset for PIE/DSO `ET_DYN` files.
+
+Python profile `return` means the frame exited; it does not prove success. In particular, CPython does not distinguish a normal `return None` from exception unwinding through this callback. Generator and coroutine resume/yield cycles are therefore represented as activation spans, not reconstructed logical coroutine lifetimes.
+
+## Provenance graph
+
+The graph currently contains action, process, endpoint, file, function, test,
+plan-update, hook, and actor nodes. Implemented edge types include:
+
+```text
+PERFORMS  CONTAINS  PRECEDES  TRIGGERS  CORRELATES_WITH  READS  WRITES  ATTEMPTS_WRITE  MODIFIES
+ATTEMPTS_READ  EXECUTES  EXECUTES_PROCESS  CALLS  SPAWNS
+CONNECTS_TO  SENDS_TO  RECEIVES_FROM
+RUNS_TEST  TESTS  RETESTS  FIXES  CAUSES_FAILURE  AFFECTS_TEST
+```
+
+Direct protocol, Git, and observed syscall evidence receives high confidence.
+Temporal trigger inference receives a lower confidence and records the evidence
+used. The graph should therefore be interpreted as attributed provenance, not
+hidden-chain-of-thought reconstruction.
+`CORRELATES_WITH` is deliberately non-causal: it connects independent hook
+evidence to the corresponding tool action, or a uniquely overlapping runtime
+activation to a command window, without claiming causation.
+
+## Development and verification
+
+```bash
+python3.11 -m pytest -q
+python3.11 -m compileall -q src tests
+codex app-server generate-json-schema --out /tmp/codexscope-schema
+```
+
+Tests include a fake app-server and TUI. They cover the transparent Unix-socket
+gateway, multi-turn reconnects, approval round trips, the single-monitor lock,
+Token usage, prompt/hook redaction, symlink-safe snapshots, protocol failure
+propagation, lifecycle pairing, incomplete items, exact hook correlation,
+static function mapping, real Python frame profiling, fork/exec identity,
+profiler coexistence and rollback, real GCC instrumentation with PIE/non-PIE
+symbolization, bounded collector shutdown, conservative command correlation,
+semantic fingerprints, sampled unified-report DTOs, comparison warnings, real
+inotify delivery, transient/background changes, concurrent attribution,
+observation loss, symlink traversal resistance, and non-UTF-8 Linux names.
+The Linux OS-audit tests cover streamed `strace` parsing, PID/TID/PPID process
+metadata, unfinished/resumed calls, payload suppression, read/write/network
+classification, bounded journals, strict gap handling, process-group cleanup,
+and provenance/report aggregation.
+
+## Build order after the core loop
+
+1. Add an OpenTelemetry adapter for aggregate latency, decisions, results, and approval metrics.
+2. Add a privileged audit/eBPF or fanotify service for opt-in coverage of pre-existing and unrelated processes beyond the current `strace` descendant tree.
+3. Add coverage aggregation and exception-observation adapters without conflating them with activation success/failure.
+4. Add an optional uprobe/eBPF backend for eligible prebuilt native binaries where privileges and platform support permit it.
+5. Extend exact hook correlation to subagent/compaction lifecycles and add `hooks/list` activation/trust diagnostics after validating their identifiers across Codex versions.
+6. Replace the standalone report with a React/TypeScript client when the event and graph schemas have stabilized.
+7. Add benchmark orchestration and annotation tools only after collection accuracy has measurable tests.
+
+This order keeps the collector independently testable and prevents UI or observability infrastructure from defining the semantic model.

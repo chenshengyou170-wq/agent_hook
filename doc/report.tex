@@ -1,0 +1,968 @@
+% !TeX program = xelatex
+% !TeX encoding = UTF-8
+% -----------------------------------------------------------------------------
+% CodexScope：Codex 运行溯源与函数级诊断（A4 项目汇总）
+%
+% 推荐从仓库根目录编译：
+%   latexmk -xelatex -interaction=nonstopmode -halt-on-error \
+%     -outdir=doc doc/report.tex
+%
+% 或者：
+%   xelatex -interaction=nonstopmode -halt-on-error \
+%     -output-directory=doc doc/report.tex
+%   xelatex -interaction=nonstopmode -halt-on-error \
+%     -output-directory=doc doc/report.tex
+%
+% 依赖：texlive-xetex、texlive-lang-chinese、Noto Sans CJK SC。
+% 如果从 doc/ 目录编译，把下面的 \RepoRoot 从 . 改成 ..。
+% -----------------------------------------------------------------------------
+
+\documentclass[UTF8,a4paper,11pt,fontset=none]{ctexart}
+
+\usepackage{fontspec}
+\usepackage{geometry}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,positioning}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{url}
+
+% ---------- 路径与字体：最常需要修改的地方 ---------------------------------
+\def\RepoRoot{.}
+\newcommand{\ReportCJKFont}{Noto Sans CJK SC}
+\newcommand{\ReportLatinFont}{DejaVu Sans}
+\newcommand{\ReportMonoFont}{DejaVu Sans Mono}
+
+\setmainfont{\ReportLatinFont}
+\setsansfont{\ReportLatinFont}
+\setmonofont{\ReportMonoFont}
+\setCJKmainfont[AutoFakeBold=2]{\ReportCJKFont}
+\setCJKsansfont[AutoFakeBold=2]{\ReportCJKFont}
+\setCJKmonofont[AutoFakeBold=2]{\ReportCJKFont}
+\renewcommand{\familydefault}{\sfdefault}
+
+% ---------- 页面与黑白版式 --------------------------------------------------
+\geometry{left=18mm,right=18mm,top=19mm,bottom=17mm,headheight=14pt}
+\definecolor{Ink}{gray}{0}
+\definecolor{MidGray}{gray}{0.42}
+\definecolor{LightGray}{gray}{0.72}
+\definecolor{RuleGray}{gray}{0.58}
+\color{Ink}
+\pagecolor{white}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.28}
+\setcounter{secnumdepth}{2}
+
+\ctexset{
+  section = {
+    format = \Large\bfseries,
+    beforeskip = 0pt,
+    afterskip = 12pt
+  },
+  subsection = {
+    format = \large\bfseries,
+    beforeskip = 13pt,
+    afterskip = 7pt
+  }
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CodexScope：运行溯源与函数级诊断}
+\fancyhead[R]{}
+\fancyfoot[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\hypersetup{
+  colorlinks=false,
+  pdfborder={0 0 0},
+  pdftitle={CodexScope：Codex 运行溯源与函数级诊断},
+  pdfauthor={CodexScope},
+  pdfsubject={Codex 动作采集、溯源图、函数定位、运行时追踪与跨 run 比较}
+}
+
+\captionsetup{
+  font=small,
+  labelfont=bf,
+  labelsep=quad
+}
+
+% ---------- 常用宏 ----------------------------------------------------------
+\newcommand{\Code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\File}[1]{\texttt{\detokenize{#1}}}
+
+\newtcolorbox{reportbox}[1]{
+  enhanced,
+  breakable,
+  colback=white,
+  colframe=Ink,
+  boxrule=0.6pt,
+  arc=0pt,
+  left=3mm,right=3mm,top=2.5mm,bottom=2.5mm,
+  title={#1},
+  coltitle=Ink,
+  fonttitle=\bfseries
+}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\lstdefinestyle{source}{
+  basicstyle=\ttfamily\scriptsize,
+  numbers=left,
+  numberstyle=\tiny\color{MidGray},
+  numbersep=8pt,
+  frame=single,
+  rulecolor=\color{RuleGray},
+  backgroundcolor=\color{white},
+  breaklines=true,
+  breakatwhitespace=false,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  tabsize=4,
+  captionpos=b,
+  aboveskip=8pt,
+  belowskip=10pt,
+  keywordstyle=\bfseries,
+  commentstyle=\color{MidGray},
+  stringstyle=\color{Ink}
+}
+\lstset{style=source}
+
+% ---------- Demo 数字：修改实验后集中更新 ---------------------------------
+\newcommand{\HookTotal}{13}
+\newcommand{\CommandTotal}{5}
+\newcommand{\EventTotal}{44}
+\newcommand{\AppEventTotal}{31}
+\newcommand{\HookEventTotal}{13}
+\newcommand{\WorkspaceWriteTotal}{1}
+\newcommand{\FunctionReadTotal}{2}
+\newcommand{\FunctionWriteTotal}{1}
+\newcommand{\RunSeconds}{18.302}
+
+% ---------- TikZ 样式 -------------------------------------------------------
+\tikzset{
+  box/.style={draw=Ink,rounded corners=1.5mm,minimum height=10mm,
+    align=center,inner xsep=3mm,font=\small},
+  smallbox/.style={draw=Ink,rounded corners=1.2mm,minimum height=12mm,
+    align=center,inner xsep=2mm,font=\scriptsize},
+  flow/.style={-{Stealth[length=2.2mm]},line width=0.8pt,draw=Ink}
+}
+
+\title{\bfseries CodexScope：Codex 运行溯源与函数级诊断}
+\author{项目汇总}
+\date{2026 年 7 月 21 日}
+
+\begin{document}
+
+% =============================================================================
+% 封面
+% =============================================================================
+\begin{titlepage}
+  \thispagestyle{empty}
+  \vspace*{28mm}
+
+  {\fontsize{23}{30}\selectfont\bfseries CodexScope：Codex 运行溯源与函数级诊断\par}
+  \vspace{5mm}
+  {\Large\bfseries 采集、事件对齐、源码映射、运行时追踪与跨 run 比较\par}
+  \vspace{4mm}
+  {\large 项目汇总\par}
+
+  \vspace{9mm}
+  \rule{32mm}{1.2pt}
+
+  \vspace{12mm}
+  {\large
+  CodexScope v0.5.0 已加入可选 Linux 进程树审计：一个终端运行 monitor，\par
+  另一个终端照常使用 Codex TUI；PID、文件访问和网络系统调用在旁路留证。\par}
+
+  \vfill
+  \begin{tabularx}{\textwidth}{|Y|Y|Y|Y|}
+    \hline
+    {\LARGE\bfseries 5}\par 类证据源 &
+    {\LARGE\bfseries 9}\par CLI 子命令 &
+    {\LARGE\bfseries Python/C}\par 运行时后端 &
+    {\LARGE\bfseries Linux}\par 路径与系统调用 \\
+    \hline
+  \end{tabularx}
+
+  \vfill
+  项目汇总 \hfill 2026 年 7 月 21 日
+\end{titlepage}
+
+% =============================================================================
+\section{项目现在做到哪一步}
+
+CodexScope v0.5.0 已经提供双终端交互入口，并接入两种 Linux 旁路证据。inotify 记录工作区路径变化；strace 跟踪受监控 app-server 及其后代进程，保存 PID/TID、进程创建、文件读写和网络系统调用。用户仍在第二个终端使用普通 Codex TUI。退出后，两类内核证据会和协议、Hook、快照及函数映射进入同一份时间线与溯源图。
+
+\begin{reportbox}{当前判断}
+PID、系统调用、只读访问和网络端点已经有可选采集链路，不再只靠命令文本或 inotify 猜测。当前实现仍不是整机审计：strace 只覆盖 app-server 后代进程树，无法在无 root/capability 时观察启动前已经存在的无关进程；它也不采集模型隐藏思维链。
+\end{reportbox}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{当前完成情况}
+  \begin{tabularx}{\textwidth}{L{46mm}L{31mm}Y}
+    \toprule
+    模块 & 完成情况 & 目前边界 \\
+    \midrule
+    交互 monitor / attach & 已实现 & Unix-only；同一时刻一个活动 TUI；app-server / remote 接口仍属实验性 \\
+    多轮、审批与重连 & 已实现 & 透明转发 TUI 与 app-server 消息；CodexScope 不代答审批 \\
+    状态与 Token 用量 & 已实现 & 按 connection、thread、turn 汇总；不等同于费用账单 \\
+    非交互 run & 已实现 & 旧入口仍要求干净 Git worktree，并固定非交互权限策略 \\
+    Hook 采集与精确关联 & 已实现 & Hook fail-open；缺失记录不能当作未触发 \\
+    脱敏与私有存储 & 已实现 & 默认不保存 prompt 正文；raw 与源码快照仍按敏感数据处理 \\
+    文件/静态函数映射 & 已实现 & 交互基线兼容 dirty / non-Git；并发或后台写入可能跨过 item 边界 \\
+    Linux 文件观察 & 初版已实现 & 显式开启；记录工作区路径通知；丢失会标 degraded \\
+    Linux 进程树审计 & 初版已实现 & 显式开启；记录 PID/TID、文件/进程/网络系统调用；不是整机审计 \\
+    可见 reasoning 事件 & 显式开启 & 只保留 app-server 实际暴露的 reasoning；不等于隐藏思维链 \\
+    Python/C 运行时追踪 & 数据链已实现 & 默认关闭；函数数据暂不进入 HTML 和 compare \\
+    溯源图与跨 run 比较 & 已实现并有测试 & 当前固定 demo 没有覆盖比较和测试转变 \\
+    页面整合与效果评测 & 仍未完成 & UI 未聚合 Hook / runtime；缺少多项目 ground truth 与开销数据 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{项目要回答什么}
+
+终端记录能看到零散命令，Git diff 只能看到最终差异。CodexScope 把动作、状态、文件版本和函数信息放到同一条可回放记录里，并保留每个推断所用的证据。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{本阶段要回答的问题}
+  \begin{tabularx}{\textwidth}{L{38mm}YY}
+    \toprule
+    要回答的问题 & 当前做法 & 输出 \\
+    \midrule
+    Codex 实际发起了什么动作 & 记录 app-server item 和生命周期状态 & 按 seq 回放，保留 exit code 与失败状态 \\
+    Hook 与工具是否属于同一次调用 & 只接受显式 \Code{tool_use_id} 的精确匹配 & \Code{CORRELATES_WITH} 及证据字段 \\
+    哪个动作碰了哪个函数 & 命令范围、before/after diff 与函数区间相交 & \Code{READS / WRITES / MODIFIES} \\
+    目标程序实际执行了什么 & 显式启用 Python profile 或 C 插桩 & \Code{EXECUTES / CALLS} 与 activation \\
+    两次运行从哪里开始不同 & 去掉易变字段后按语义动作对齐 & similarity、首个分歧和逐项差异 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{交互版怎么使用}
+
+终端 1 在待观察目录运行：
+
+\begin{lstlisting}
+codexscope monitor -C /path/to/workspace --file-audit auto --os-audit auto
+\end{lstlisting}
+
+monitor 就绪后会打印 run 目录、Unix socket 和 attach 命令。终端 2 运行：
+
+\begin{lstlisting}
+codexscope attach
+\end{lstlisting}
+
+需要传给 Codex 的参数放在 \Code{--} 后，例如 \Code{codexscope attach -- --model MODEL}。attach 最终执行的命令等价于：
+
+\begin{lstlisting}
+codex --remote unix:///private/path/codexscope.sock -C /path/to/workspace
+\end{lstlisting}
+
+使用结束后先退出 TUI，再在终端 1 按 Ctrl-C。监控器会排空记录、停止子进程并生成 \File{timeline.html}。默认允许 TUI 退出后再连接；\Code{codexscope monitor --once} 会在第一次连接断开后结束。\Code{--file-audit auto} 和 \Code{--os-audit auto} 在后端不可用时允许 Codex 会话继续；若要求观察缺口使整次 run 失败，则分别使用 \Code{--file-audit inotify} 和 \Code{--os-audit strace}。
+
+文件观察默认关闭。启用后，create、modify、close-write、attrib、delete 和 move 通知写入 \File{raw/filesystem.jsonl}；\Code{--file-audit-max-events} 默认限制为 100000 条。短暂创建后删除的文件即使没有留下可快照内容，原始路径事件仍可保留。事件窗口触发的后续扫描只表示“随后观察到字节变化”，不会自动写成某个工具的确定写入。
+
+\subsection{PID、文件访问和网络系统调用}
+
+\Code{--os-audit auto} 用 strace 包裹私有 app-server，并跟随 fork、clone 与 exec 后代。原始记录写入 \File{raw/os_audit.jsonl}，默认最多 200000 条且不超过 64 MiB；\File{os_audit_summary.json} 记录解析错误、未完成调用和限额情况。事件包含 PID、TID、PPID、进程名、syscall、访问类型、路径或网络端点、fd、字节数、返回值、errno 与耗时。
+
+read、write、send 和 recv 的缓冲区正文不会进入 strace 输出。报告能看到传输了多少字节，但看不到加密连接里的请求正文。open/stat/access 提供只读或元数据访问证据，read/pread/readv 提供实际读取字节数。进程树内的后台任务仍由同一个 strace 实例跟踪。时间窗关联只写 \Code{CORRELATES_WITH}，不把时间接近说成因果。
+
+如需保留 Codex 主动暴露的 reasoning 事件，可再加 \Code{--capture-surfaced-reasoning}。该选项只对协议中明确标为 reasoning 的消息放宽正文保留，凭据脱敏仍执行。模型没有通过 app-server 暴露的隐藏思维链无法采集，也不会用摘要冒充。
+
+\subsection{透明网关与观测边界}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{交互链路}
+  \begin{tabularx}{\textwidth}{L{25mm}L{64mm}Y}
+    \toprule
+    位置 & 实际流向 & CodexScope 做什么 \\
+    \midrule
+    终端 2 & Codex TUI $\rightarrow$ public UDS WebSocket & attach 读取活动 socket 并启动 TUI \\
+    透明网关 & public UDS $\leftrightarrow$ private backend UDS & 原始 JSON 字符串双向转发；另存带 seq、connection ID 和时间的副本 \\
+    终端 1 & private UDS $\rightarrow$ Codex app-server & 跟踪 thread / turn / item、Token 用量和工作区变化 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+审批请求和 TUI 的选择按原始消息转发，监控器不批准、拒绝或修改请求。持久化发生在消息副本上：默认只保留 prompt 的 SHA-256 和长度，凭据字段与常见密钥会脱敏；\Code{--include-sensitive} 只放宽正文保留，凭据脱敏仍执行。raw 协议、命令输出、系统路径、网络端点和源码快照都可能敏感，应留在私有 run 目录。inotify 提供工作区路径通知，strace 提供进程树内的系统调用证据；两者都不是用户意图或模型内部推理。
+
+交互 monitor 不要求 clean Git。dirty 仓库会读取 tracked 和 non-ignored untracked 文件的当前字节；non-Git 目录从启动时的工作区建立 baseline，并跳过常见依赖、缓存和构建目录。交互状态按 connection、thread 和 turn 分开记录。网关在可写 item 完成时先保存工具边界；文件观察扫描不会抢先推进仍在运行工具的归属状态。多个可写工具重叠时，未声明的扫描变化保留为并发歧义观察；后台事件和无法唯一关联的变化也不会硬归给最近的工具。queue overflow、watch limit、记录上限、观察器死亡或窗口丢失会进入 manifest、summary 和 HTML 告警。
+
+\subsection{当前主流程}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{处理顺序}
+  \begin{tabularx}{\textwidth}{C{10mm}L{45mm}Y}
+    \toprule
+    步骤 & 处理内容 & 主要产物 \\
+    \midrule
+    1 & 记录工作区与协议元数据；Git 存在时同时记录 commit、branch 和 dirty 状态 & \File{manifest.json / environment.json} \\
+    2 & 采集 app-server、可选 Hook / runtime / inotify，并在动作或事件窗口后保存快照 & \File{raw/*.jsonl / snapshots/} \\
+    3 & 合并生命周期并处理不完整、失败和精确关联 & \File{events.jsonl / normalization_summary.json} \\
+    4 & 解析命令、比较版本、映射静态或运行时函数 & \File{enriched.json} \\
+    5 & 按证据生成动作、文件、函数与测试关系 & \File{provenance_graph.json / summary.json} \\
+    6 & 渲染单次报告，或对齐两次 run & \File{timeline.html / comparison.html} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% =============================================================================
+\clearpage
+\section{Hook 是怎么接进去的}
+
+\subsection{配置方式和 demo 实际来源}
+
+仓库用 \File{config/hooks.toml.example} 展示 Pre 和 Post 的配置；本次 demo 的 app-server 原始事件记录的实际 \Code{sourcePath} 是 \Code{~/.codex/hooks.json}。两边都让 Pre 和 Post 执行同一个轻量 collector：Codex 把回调 JSON 放到 stdin，collector 不向 stdout 写控制信息，只负责落盘。
+
+\Code{matcher="*"} 匹配所有进入 \Code{PreToolUse/PostToolUse} 通道的工具调用，它不是操作系统级的全量 Hook。timeout 设为 3 秒，避免记录程序长时间占住工具调用。
+
+\lstinputlisting[
+  firstline=25,lastline=31,firstnumber=25,
+  caption={PreToolUse 配置},
+  label={lst:pre-hook}
+]{\RepoRoot/config/hooks.toml.example}
+
+\lstinputlisting[
+  firstline=41,lastline=47,firstnumber=41,
+  caption={PostToolUse 配置},
+  label={lst:post-hook}
+]{\RepoRoot/config/hooks.toml.example}
+
+\subsection{一次工具调用会经过什么}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[node distance=22mm]
+    \node[box] (pre) {\textbf{PreToolUse}\\[-1mm]\scriptsize tool\_name / tool\_input};
+    \node[box,right=of pre] (tool) {\textbf{Tool execution}\\[-1mm]\scriptsize Shell / MCP / file tool};
+    \node[box,right=of tool] (post) {\textbf{PostToolUse}\\[-1mm]\scriptsize tool\_response};
+    \draw[flow] (pre)--(tool);
+    \draw[flow] (tool)--(post);
+  \end{tikzpicture}
+  \caption{一次 Codex 工具调用的 Pre / Tool / Post 顺序}
+\end{figure}
+
+Pre 发生在工具执行前，里面有 \Code{tool_name}、\Code{tool_input} 和 \Code{tool_use_id}；Post 发生在执行后，增加 \Code{tool_response}，并保留相同的 \Code{tool_use_id}。这个 ID 是配对的关键，不能只靠时间邻近判断哪两条记录属于同一次调用。
+
+\begin{lstlisting}[caption={demo 中同一次 sed 调用的 Pre / Post 字段摘录（命令已缩写）}]
+PreToolUse
+{
+  "tool_name": "Bash",
+  "tool_use_id": "tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+  "tool_input": {"command": "sed -i ... main.py"}
+}
+
+PostToolUse
+{
+  "tool_name": "Bash",
+  "tool_use_id": "tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+  "tool_response": ""
+}
+\end{lstlisting}
+
+\subsection{demo 收到了哪些回调}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Hook 回调分布}
+  \begin{tabularx}{\textwidth}{L{48mm}C{22mm}Y}
+    \toprule
+    Hook 名称 & 条数 & 用途 \\
+    \midrule
+    \Code{SessionStart} & 1 & 记录会话开始 \\
+    \Code{UserPromptSubmit} & 1 & 记录用户提交任务 \\
+    \Code{PreToolUse} & 5 & 记录 5 次工具调用的输入 \\
+    \Code{PostToolUse} & 5 & 记录 5 次工具调用的返回 \\
+    \Code{Stop} & 1 & 记录本轮停止 \\
+    \midrule
+    合计 & \HookTotal & \HookTotal 次实际回调 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+这 \HookTotal 条是 hook spool 中实际落下来的记录。app-server 里还能看到同一批 Hook 的 completed 消息，那是同一件事的另一份观察，不应算成 26 次 Hook。
+
+% =============================================================================
+\clearpage
+\section{Collector 怎么把回调写进文件}
+
+\subsection{stdin JSON 到一条记录}
+
+collector 每次只处理一个回调。输入受大小限制，解析为 JSON object 后加入 source、系统时间（\Code{wall_time_ns}）和单调时间（\Code{monotonic_ns}）。常用关联字段会提升到顶层，payload 经脱敏和预算截断后保留；一个回调写成一行 JSONL。
+
+\lstinputlisting[
+  language=Python,firstline=37,lastline=52,firstnumber=37,
+  caption={读取并检查 stdin JSON},
+  label={lst:read-hook-stdin}
+]{\RepoRoot/src/codexscope/hook_collector.py}
+
+\lstinputlisting[
+  language=Python,firstline=55,lastline=86,firstnumber=55,
+  caption={生成带时间和来源的 Hook 记录},
+  label={lst:build-hook-record}
+]{\RepoRoot/src/codexscope/hook_collector.py}
+
+\subsection{为什么要加文件锁}
+
+每次 Hook 都会启动一个 collector 进程，前后两个工具也可能很快接连触发。如果都用普通文本 append，多个进程的内容有机会交叉。现在写入用 \Code{O_APPEND} 打开文件，再用 \Code{flock} 包住一整行的写入；同时拒绝符号链接和非普通文件。
+
+\lstinputlisting[
+  language=Python,firstline=67,lastline=92,firstnumber=67,
+  caption={多个 Hook 进程安全追加同一个 JSONL},
+  label={lst:append-hook-jsonl}
+]{\RepoRoot/src/codexscope/storage.py}
+
+\subsection{记录失败不能卡住 Codex}
+
+本配置中的 command hook 同步执行。如果路径没配好、磁盘不可写或 JSON 不合法，采集失败不应该让 Codex 的工具调用跟着失败。因此日常运行默认返回 0；只有安装检查和测试才开 \Code{--strict}，让错误显式返回非零。
+
+默认模式会静默吞掉采集异常，只能从记录缺失或两路数据不一致发现问题，不能直接得到失败原因。
+
+\lstinputlisting[
+  language=Python,firstline=132,lastline=151,firstnumber=132,
+  caption={默认 fail-open，strict 模式用于检查},
+  label={lst:hook-fail-open}
+]{\RepoRoot/src/codexscope/hook_collector.py}
+
+% =============================================================================
+\clearpage
+\section{原始 Hook 怎么变成页面事件}
+
+\subsection{两类数据各自负责什么}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[node distance=5mm and 6mm]
+    \node[smallbox] (hook) {Codex Hook};
+    \node[smallbox,right=of hook] (collector) {collector};
+    \node[smallbox,right=of collector] (jsonl) {hooks.jsonl};
+    \node[smallbox,right=of jsonl] (norm) {normalize};
+    \node[smallbox,right=of norm] (html) {timeline.html};
+    \node[smallbox,below=11mm of collector] (app) {app-server};
+    \draw[flow] (hook)--(collector);
+    \draw[flow] (collector)--(jsonl);
+    \draw[flow] (jsonl)--(norm);
+    \draw[flow] (norm)--(html);
+    \draw[flow] (app.east)--(norm.south west);
+    \node[font=\scriptsize,below=1mm of app] {command/item 主线与状态};
+  \end{tikzpicture}
+  \caption{Hook spool 与 app-server 两路记录进入统一事件列表}
+\end{figure}
+
+app-server 是动作主线，提供 command item、状态、exit code、\Code{commandActions} 和触发工作区扫描的 \Code{item/completed}；hook spool 记录 Pre/Post 的输入与返回。当前 normalizer 只在显式 \Code{tool_use_id} 与 app-server item ID 精确一致、且 thread/turn scope 兼容时建立关联。两份原始观测仍分别保留。固定 demo 是关联逻辑加入前生成的历史产物，重新用当前版本处理后才会写出关联；页面还没有把它们聚合成一张卡片。
+
+runner 启动 Codex app-server 子进程时，把 \File{hooks.jsonl} 的路径放进 \Code{CODEXSCOPE_HOOK_SPOOL}，让本次 run 中已启用且受信任的 collector 写入对应 spool。
+
+\lstinputlisting[
+  language=Python,firstline=400,lastline=414,firstnumber=400,
+  caption={启动子进程时传入 Hook spool 路径},
+  label={lst:runner-hook-spool}
+]{\RepoRoot/src/codexscope/runner.py}
+
+\subsection{Hook 记录的归一化}
+
+\Code{normalize_hooks} 不改写原始 payload，而是从中取出 session、turn、hook 名、tool 和 cwd，生成统一事件。hook spool 的输入记录只有一个采集时间点，所以这里把开始和结束设成同一个值；app-server 的 \Code{hook/started} 与 \Code{hook/completed} 是另一类记录，可以提供 handler 持续时间。
+
+格式兼容逻辑集中在 \Code{normalize_hooks}，页面只依赖 \Code{CanonicalEvent} 字段。
+
+\lstinputlisting[
+  language=Python,firstline=923,lastline=989,firstnumber=923,
+  caption={把一条 Hook JSON 转成 CanonicalEvent},
+  label={lst:normalize-hook}
+]{\RepoRoot/src/codexscope/normalize.py}
+
+\begin{reportbox}{当前代码可配对，固定 demo 尚未重处理}
+原始 payload 已经有 \Code{tool_use_id}，而且 demo 的 5 组 Pre/Post 与 5 个 command item ID 全部一致。当前 normalizer 会提升该字段，并在 scope 兼容时生成带证据和置信度的 \Code{CORRELATES\_WITH}。报告附带的历史 \File{enriched.json}、graph 和页面仍保留旧结果；UI 聚合也尚未完成。
+\end{reportbox}
+
+\subsection{统一排序}
+
+Hook spool 和 app-server envelope 都记录单调时钟，归一化时分别兼容 \Code{monotonic_ns} 和 \Code{mono_ns}。合并后先按单调时间排，再用 wall time、source 和 source seq 保证相同时间下顺序稳定，最后重新编号。
+
+这个编号用于回放顺序；它不表示两个相邻事件一定有因果关系。demo 合并后是 \EventTotal 条页面事件，其中 app-server \AppEventTotal 条、hook spool \HookEventTotal 条。
+
+% =============================================================================
+\clearpage
+\section{工具调用怎么定位到源码函数}
+
+函数名不是 Hook 直接传进来的。Hook 和 app-server 先说明工具做了什么，后面再按“读”和“写”分别处理：读操作从命令中恢复文件和行范围；写操作比较工具执行前后的文件内容，找出改动行；最后用 tree-sitter 建立函数范围索引，把行号对应到函数。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[node distance=5mm and 6mm]
+    \node[font=\bfseries] (readlabel) {读取};
+    \node[smallbox,right=7mm of readlabel] (r1) {commandActions};
+    \node[smallbox,right=of r1] (r2) {文件 + 行区间};
+    \node[smallbox,right=of r2] (r3) {函数范围索引};
+    \node[smallbox,right=of r3] (r4) {READS hello};
+    \draw[flow] (r1)--(r2); \draw[flow] (r2)--(r3); \draw[flow] (r3)--(r4);
+
+    \node[font=\bfseries,below=12mm of readlabel] (writelabel) {写入};
+    \node[smallbox,right=7mm of writelabel] (w1) {item/completed};
+    \node[smallbox,right=of w1] (w2) {hash + before/after};
+    \node[smallbox,right=of w2] (w3) {diff 改动行};
+    \node[smallbox,right=of w3] (w4) {MODIFIES hello};
+    \draw[flow] (w1)--(w2); \draw[flow] (w2)--(w3); \draw[flow] (w3)--(w4);
+  \end{tikzpicture}
+  \caption{读取和写入定位函数时使用的不同信息}
+\end{figure}
+
+\subsection{读操作：命令到文件范围}
+
+优先使用 Codex app-server 给出的 \Code{commandActions}，因为它已经把命令拆成结构化动作。没有可用 action 时，再解析 cat、head、tail、\Code{sed -n}、rg、grep 等常见 shell 命令。
+
+每个推断结果都保留来源；例如 demo 的 \Code{cat main.py} 由结构化 action 得到，cat 与 python 拼接的复合命令则走 shell fallback。
+
+\lstinputlisting[
+  language=Python,firstline=464,lastline=500,firstnumber=464,
+  caption={commandActions 优先，shell 解析作为后备},
+  label={lst:command-read}
+]{\RepoRoot/src/codexscope/commands.py}
+
+\subsection{写操作：文件前后版本到改动行}
+
+\Code{sed -i} 直接修改工作区时，app-server 没有生成 \Code{fileChange} 事件。因此在 \Code{item/completed} 后扫描工作区，把当前文件 hash 与上一次状态比较。只要内容摘要或文件类型变化，就保存 before/after。明确 item identity 能唯一匹配时，变化才挂到对应动作；否则由 \Code{workspace_reconcile} 保留，不声称是前一个工具造成的。demo 的 sed 有唯一匹配，因而能找到 \File{main.py} 第 2 行的变化。
+
+\lstinputlisting[
+  language=Python,firstline=349,lastline=365,firstnumber=349,
+  caption={按 digest 与文件类型找出变化路径},
+  label={lst:snapshot-scan}
+]{\RepoRoot/src/codexscope/snapshots.py}
+
+\subsection{行号到函数}
+
+\Code{SymbolIndex} 先用 tree-sitter 解析 Python、C 和 C++；解析库不可用或抛出受控异常时，才走 Python ast 或 C/C++ 的正则与花括号计数。每个函数都有 \Code{start_line} 和 \Code{end_line}。
+
+写入是若干改动点：若一行同时落在外层函数和内层函数中，选择范围最小的那个；读取是一个区间，返回与该区间相交的所有函数。
+
+\lstinputlisting[
+  language=Python,firstline=32,lastline=65,firstnumber=32,
+  caption={写入取最小包围函数，读取取全部相交函数},
+  label={lst:symbol-map}
+]{\RepoRoot/src/codexscope/symbols.py}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{demo 的函数定位结果}
+  \begin{tabularx}{\textwidth}{L{49mm}L{35mm}L{34mm}Y}
+    \toprule
+    demo 动作 & 恢复到的范围 & 函数结果 & 来源 \\
+    \midrule
+    \Code{cat main.py} & \File{main.py} 全文件 & \Code{READS hello} & commandActions + 函数索引，0.98 \\
+    \Code{sed -i ... main.py} & 第 2 行变化 & \Code{MODIFIES hello} & hash/diff + 函数索引，0.93 \\
+    \Code{cat main.py && python ...} & \File{main.py} 全文件 & \Code{READS hello} & shell fallback + 函数索引，0.82 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+这里的 0.98、0.93、0.82 是代码里给不同信息来源设置的等级，用来区分结果是结构化字段、文件内容变化还是 shell 文本推断；它们不是经过统计校准的准确率。
+
+% =============================================================================
+\clearpage
+\section{可视化页面怎么做}
+
+\subsection{页面使用精简的展示数据}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[node distance=8mm]
+    \node[box] (enriched) {enriched.json};
+    \node[box,right=of enriched] (dto) {display DTO};
+    \node[box,right=of dto] (web) {HTML + CSS + JS};
+    \node[box,right=of web] (timeline) {timeline.html};
+    \draw[flow] (enriched)--(dto);
+    \draw[flow] (dto)--(web);
+    \draw[flow] (web)--(timeline);
+  \end{tikzpicture}
+  \caption{从处理结果到单文件 timeline.html}
+\end{figure}
+
+渲染前先把内部事件转成 display DTO，只保留页面需要的 \Code{event_id}、seq、状态、operation、文件和函数等字段，并限制字符串和数组长度。这样 HTML 的字段比较稳定，也不会因为 raw payload 很大而把页面撑爆。
+
+原始 \Code{tool_input}、\Code{tool_response} 仍在私有 JSONL 中；当前页面还没有提供展开查看。
+
+\lstinputlisting[
+  language=Python,firstline=33,lastline=68,firstnumber=33,
+  caption={页面事件使用显式字段列表},
+  label={lst:display-dto}
+]{\RepoRoot/src/codexscope/render.py}
+
+\subsection{筛选和时间条在浏览器里完成}
+
+\File{timeline.html} 内嵌数据、CSS 和 JavaScript，不需要后端服务。加载后先收集事件类型和状态生成下拉框；每次搜索或筛选时重新遍历 events，计算相对开始位置和持续时间，再生成事件卡片。函数表按 path + name 汇总 reads、writes 和 event 数。
+
+\lstinputlisting[
+  language=JavaScript,firstline=547,lastline=570,firstnumber=547,
+  caption={前端筛选并计算相对时间位置},
+  label={lst:render-timeline}
+]{\RepoRoot/src/codexscope/render.py}
+
+\subsection{Hook 回调视图}
+
+图~\ref{fig:hook-view} 是 demo 生成的 \File{timeline.html}，筛选条件为 \Code{hook_input}。页面按 seq 显示 \Code{SessionStart}、\Code{UserPromptSubmit} 以及交替出现的 \Code{PreToolUse/PostToolUse}。
+
+当前卡片只显示 Hook 名和工具，还看不到 \Code{tool_input}、\Code{tool_response} 与 \Code{tool_use_id}。固定 demo 的 \File{enriched.json} 和 graph 也是关联逻辑加入前生成的历史产物；用当前版本重新 process 后才会写出精确关联。卡片里的 1970 时间来自另一个已确认的问题：页面把 \Code{monotonic_ns} 当成 Unix 时间格式化；事件顺序仍以 seq 为准。
+
+\clearpage
+\begin{figure}[p]
+  \centering
+  \includegraphics[height=0.82\textheight,keepaspectratio]{\RepoRoot/doc/assets/timeline_hooks.png}
+  \caption{demo 的 Hook 输入事件；筛选条件为 hook\_input}
+  \label{fig:hook-view}
+\end{figure}
+\clearpage
+
+\subsection{命令与函数视图}
+
+同一个页面把类型改成 \Code{command_execution} 后显示 5 条命令；第四条是 failed，读取或修改 \Code{hello} 源码范围的命令会带函数标签。页面下半部分给出 \Code{hello} 的 reads/writes 统计和关系边表。
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[height=0.82\textheight,keepaspectratio]{\RepoRoot/doc/assets/timeline_commands.png}
+  \caption{demo 的命令和函数视图；筛选条件为 command\_execution}
+  \label{fig:command-view}
+\end{figure}
+\clearpage
+
+% =============================================================================
+\section{运行时函数追踪}
+
+生命周期 Hook 记录工具边界，静态映射记录源码范围。运行时后端单独记录目标程序进入和退出的项目函数，因此 \Code{executed_functions} 与静态 \Code{affected_functions} 始终分开。
+
+\begin{reportbox}{两条运行时后端}
+Python 后端在显式启用 \Code{--function-trace python} 或 \Code{all} 时，由 runner 把私有 bootstrap 放到子解释器的 \Code{PYTHONPATH} 前部，并安装 \Code{sys.setprofile} 与 \Code{threading.setprofile}。它只记录 repo 内项目 frame enter/exit、activation、最近的 tracked parent、进程/线程和双时钟，不记录参数、locals、返回值或异常文本。
+
+C/C++ 后端要求目标 translation unit 使用 \Code{-finstrument-functions} 重新编译，并链接 \Code{codexscope_function_trace.c}。callback 通过 \Code{dladdr} 记录模块地址和动态 symbol；处理阶段对动态 Linux/ELF 使用 \Code{addr2line}，non-PIE 使用绝对地址，PIE/DSO 使用 module offset。当前不支持 fully static ELF。
+\end{reportbox}
+
+\subsection{从 callback 到 provenance graph}
+
+runner 创建私有 Unix datagram socket，并把 socket、repo root、run ID 和限额注入 Codex 子进程。目标进程只发送 telemetry，collector 是 \File{raw/functions.jsonl} 的唯一写者；采集结束后 normalizer 按 \Code{process_instance_id + runtime_thread_id + activation_id} 配对 enter/exit，再恢复最近父调用、符号化 C 地址并生成 \Code{EXECUTES}、\Code{CALLS} 和时间关联边。
+
+\begin{lstlisting}[language=bash,caption=运行时函数追踪的最小用法]
+# Python：目标脚本应已提交，并且确实调用项目函数
+codexscope run \\
+  --repo /absolute/path/to/clean/worktree \\
+  --prompt "Execute python3 trace_smoke.py exactly once. Do not edit files." \\
+  --out /private/runs/python-trace \\
+  --function-trace python
+
+# C/C++：先导出 runtime；目标代码用 -finstrument-functions 编译并链接
+codexscope runtime-c-files --out /private/build/codexscope-runtime
+codexscope run \\
+  --repo /absolute/path/to/clean/worktree \\
+  --prompt "Run ./build/app with the reproducer." \\
+  --out /private/runs/c-trace \\
+  --function-trace c
+\end{lstlisting}
+
+\subsection{事件语义与边界}
+
+\begin{itemize}
+  \item \Code{status=completed} 只表示 enter/exit 成功配对，不表示函数业务成功；异常展开、crash、\Code{longjmp}、强杀和限额都可能留下 \Code{incomplete}。
+  \item “调用栈”是同一 backend、进程实例和线程中的最近 tracked activation 链，不是完整的 Python/native 混合 traceback；未插桩 frame 会被折叠。
+  \item app-server 的 \Code{processId} 是 opaque connection handle，不是 OS PID。runtime 只有在 \Code{process_id_verified=true} 时才有内核 peer credential 支持。
+  \item runtime 与 command 只按唯一时间窗口做非因果 \Code{CORRELATES_WITH}：strict containment 置信度 0.75，唯一扩展 overlap 0.60，多候选不猜测。
+  \item callback 的 socket send 是非阻塞的，但 \Code{dladdr}、\Code{realpath}、\Code{stat}、时钟和 JSON 组装仍会扰动时序；这套追踪不是性能基准或防篡改审计。
+\end{itemize}
+
+运行时 activation 当前保存在 \File{events.jsonl}、\File{enriched.json} 和 \File{provenance_graph.json}。\File{timeline.html} 与 \Code{compare} 暂不显示或对齐这些高频函数调用。
+
+% =============================================================================
+\section{溯源图、产物与跨 run 比较}
+
+\subsection{一次 run 会留下什么}
+
+原始记录、处理结果和页面数据分开放置。重新分析时读取 raw 与 snapshots；日常查看使用 summary、graph 和 HTML。HTML 经过白名单投影，不嵌入 prompt、命令输出、MCP 返回值或原始 payload。整个 run 目录仍应按私有数据保存。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{单次 run 的主要产物}
+  \begin{tabularx}{\textwidth}{L{31mm}L{68mm}Y}
+    \toprule
+    层级 & 主要文件 & 用途 \\
+    \midrule
+    采集证据 & \File{raw/appserver.jsonl、hooks.jsonl、functions.jsonl、filesystem.jsonl、os_audit.jsonl} & 保留经脱敏和大小限制后的原始观测 \\
+    版本证据 & \File{snapshots/baseline、items、index.jsonl} & 保存 Git 基线和动作后的内容版本 \\
+    统一结果 & \File{events.jsonl、enriched.json、summary.json} & 生命周期、函数映射、测试语义和运行指标 \\
+    关系与查看 & \File{provenance_graph.json、timeline.html} & 保留关系证据；提供动作级离线页面 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{溯源图怎样表达结论}
+
+图中有动作、Hook、进程、文件、网络端点、函数和测试节点。系统调用可生成 \Code{READS}、\Code{WRITES}、\Code{CONNECTS_TO}、\Code{SENDS_TO}、\Code{RECEIVES_FROM}、\Code{SPAWNS} 与 \Code{EXECUTES_PROCESS}；失败调用使用 \Code{ATTEMPTS_*}。命令、快照差异和函数区间仍提供 \Code{MODIFIES} 等高层语义。\Code{CORRELATES_WITH} 只表示两份证据对应，不宣称因果。
+
+\begin{reportbox}{证据分数怎么读}
+1.0 通常对应协议 ID、结构父子或直接状态；较低分数用于 shell 文本、时间窗口和行到函数映射。它们是代码中设置的证据等级，没有经过统计校准，不能当成准确率或概率。
+\end{reportbox}
+
+\subsection{两次运行怎样比较}
+
+\Code{codexscope compare} 会去掉 ID、时间和 duration，规范 cwd、临时目录、命令参数与补丁指纹，再按语义动作顺序对齐。结果包括匹配率、首个分歧和逐项差异。Git commit、prompt hash、模型、Codex 版本、配置、协议 schema、终态、runtime、file-audit 或 os-audit 配置与丢失状态不一致时会写入警告，但不会中止比较。高频 runtime activation 和 \Code{os_syscall} 暂不参与对齐；它们留在各自 run 的证据包中。
+
+\begin{reportbox}{当前验证范围}
+比较、测试转变和多种图边已有自动化测试，但固定 demo 只有一个 run，也没有真实 pytest 转变。因此报告不拿这个 demo 证明跨 run 稳定性或修复归因。
+\end{reportbox}
+
+% =============================================================================
+\section{最小 Demo 跑出来了什么}
+
+\subsection{任务与环境}
+
+demo 仓库里只有 \File{main.py}，任务是把 \Code{hello()} 的返回值从 world 改成 hello world，并运行脚本。这个例子规模很小，目的只是把 Hook、命令状态、文件变化、函数定位和页面连起来检查一遍。
+
+这批派生产物使用旧的 schema 1.0，且没有启用 runtime；当前 canonical schema 已是 1.2。下面的数字用于核对早期 app-server、Hook 和静态映射链路，不代表现版运行时后端的端到端结果。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{demo 环境}
+  \begin{tabularx}{\textwidth}{L{52mm}Y}
+    \toprule
+    环境 & 值 \\
+    \midrule
+    固定 demo 生成版本 & 0.2.0 \\
+    Python & 3.11.9 \\
+    Codex CLI & \Code{codex-cli 0.144.1} \\
+    model & \Code{kimi-for-coding} \\
+    运行时间 & \RunSeconds\ s \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Codex 实际执行的 5 条命令}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=3.25cm]
+    \draw[line width=0.8pt] (0,0)--(4,0);
+    \foreach \x/\name/\status in {
+      0/find/{exit 0},1/cat/{exit 0},2/sed/{exit 0},3/python/{exit 127},4/python3/{exit 0}}
+    {
+      \fill (\x,0) circle (1.8pt);
+      \node[above=4mm,font=\scriptsize\bfseries] at (\x,0) {\name};
+      \node[below=4mm,font=\scriptsize] at (\x,0) {\status};
+    }
+  \end{tikzpicture}
+  \caption{命令执行顺序和退出状态}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \scriptsize
+  \caption{五条 command\_execution 事件}
+  \begin{tabularx}{\textwidth}{C{11mm}Y C{12mm}L{34mm}}
+    \toprule
+    seq & 命令 & exit & 这一步做了什么 \\
+    \midrule
+    12 & \Code{/usr/bin/zsh -lc 'find ... *.py ...'} & 0 & 找 Python 文件 \\
+    18 & \Code{/usr/bin/zsh -lc 'cat main.py'} & 0 & 读取 \File{main.py} \\
+    24 & \Code{/usr/bin/zsh -lc 'sed -i ... main.py'} & 0 & 替换返回值 \\
+    30 & \Code{/usr/bin/zsh -lc 'cat main.py ... && python main.py'} & 127 & 读取文件并尝试 python \\
+    36 & \Code{/usr/bin/zsh -lc 'python3 main.py'} & 0 & 改用 python3 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{reportbox}{第 4 条为什么失败}
+原始输出是 \Code{zsh:1: command not found: python}，exit code 127。它说明 zsh 无法解析 \Code{python} 命令；仅凭这条输出不能区分解释器未安装，还是可执行文件不在 PATH。
+
+文件修改此前已经完成，随后换成 \Code{python3 main.py} 后 exit 0。脚本只定义函数，没有调用和断言，因此这个 exit 0 只能说明解释器成功加载文件，不能说 \Code{hello()} 的返回值已经通过测试。
+\end{reportbox}
+
+\subsection{sed 这一步怎样对应起来}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[node distance=3.5mm]
+    \node[smallbox] (e22) {\#22\\preToolUse\\\tiny app-server};
+    \node[smallbox,right=of e22] (e23) {\#23\\PreToolUse\\\tiny hook spool};
+    \node[smallbox,right=of e23] (e24) {\#24\\sed -i ...\\\tiny command};
+    \node[smallbox,right=of e24] (e25) {\#25\\postToolUse\\\tiny app-server};
+    \node[smallbox,right=of e25] (e26) {\#26\\PostToolUse\\\tiny hook spool};
+    \draw[flow] (e22)--(e23); \draw[flow] (e23)--(e24);
+    \draw[flow] (e24)--(e25); \draw[flow] (e25)--(e26);
+  \end{tikzpicture}
+  \caption{sed 调用附近的 Hook 与 command 事件}
+\end{figure}
+
+图中 5 条观测记录对应 Pre、command、Post 三个阶段。spool 的 Pre/Post \Code{payload.tool_use_id} 与 command 的 \Code{item.id} 都是 \Code{tool_hJ4OnP2RvrSjbzh0PMbd6bbY}；app-server hook 的 \Code{run.id} 则把这个 ID 放在后缀中。
+
+当前 normalizer 会用这个精确 ID 生成 hook→command 关联，不会把 app-server hook 的 opaque run ID 当成 tool ID 解析。历史 demo 页面和 graph 仍分别显示这些事件，因为它们生成于关联逻辑加入之前；重新 process 后数据层会出现关联，但 UI 仍不会合并卡片。
+
+\subsection{文件和函数结果}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{修改前后}
+  \begin{tabularx}{\textwidth}{YY}
+    \toprule
+    修改前 & 修改后 \\
+    \midrule
+    \Code{def hello():}\newline\Code{    return "world"} &
+    \Code{def hello():}\newline\Code{    return "hello world"} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{demo 结果}
+  \begin{tabularx}{\textwidth}{L{47mm}C{24mm}Y}
+    \toprule
+    结果 & 数值 & 怎么得到的 \\
+    \midrule
+    实际 Hook 回调 & \HookTotal & \File{hooks.jsonl} \\
+    工具调用 & \CommandTotal & \Code{command_execution} \\
+    失败命令 & 1 & exit 127 \\
+    app-server fileChange & 0 & 本次 sed 没有上报 \\
+    工作区写入 & \WorkspaceWriteTotal & hash 扫描发现 \File{main.py} 改变 \\
+    源码区域读取 & \FunctionReadTotal & \Code{hello} 的行范围被读取命令覆盖 2 次 \\
+    函数修改 & \FunctionWriteTotal & 第 2 行落在 \Code{hello()} \\
+    页面事件 & \EventTotal & app-server \AppEventTotal + hook \HookEventTotal \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+这个 demo 能直接说明的是：\HookTotal 次 Hook 回调被保存；\CommandTotal 次 Bash 调用按顺序显示；其中 1 次失败；sed 对 \File{main.py} 的实际修改被发现，并定位到 \Code{hello()}。它还不能说明复杂仓库里的函数定位准确率。
+
+% =============================================================================
+\clearpage
+\section{还缺什么，下一步怎么做}
+
+\subsection{当前缺口}
+
+\begin{longtable}{L{43mm}L{55mm}L{62mm}}
+  \caption{当前缺口和处理方向}\\
+  \toprule
+  缺口 & 目前表现 & 处理方向 \\
+  \midrule
+  \endfirsthead
+  \toprule
+  缺口 & 目前表现 & 处理方向 \\
+  \midrule
+  \endhead
+  Hook 页面没有聚合 & Pre、command、Post 仍是三张卡，详情字段未进入 DTO & 按精确关联折叠，并提供受限详情 \\
+  时间文字可能显示 1970 & 页面把 \Code{monotonic_ns} 当成 Unix 时间 & 主轴显示相对时间；绝对时间使用 wall time \\
+  Token / runtime 明细未完成 & 页面已有 Token 总数；高频 activation 仍不进 timeline / compare & 增加按 thread 的用量与函数调用专用视图 \\
+  固定 demo 太小 & 只有两行 Python、5 次 Bash，未执行 \Code{hello()} & 增加多文件 Python/C、patch、MCP、子代理和测试转变 \\
+  没有效果与成本数据 & 尚无 precision/recall、丢失率和开销基准 & 建立人工 ground truth，测量延迟、扫描量与大仓库表现 \\
+  交互版平台范围 & Unix-only、一个活动 TUI；app-server / remote 接口仍属实验性 & 持续做 Codex CLI 版本兼容测试；另行设计 Windows 传输 \\
+  系统调用审计只覆盖进程树 & strace 有 PID，但无权观察启动前已存在的无关进程，也不是防篡改审计 & 有明确需求和权限后再接 eBPF/auditd/fanotify 整机后端 \\
+  OS 审计尚无开销基准 & strace 会改变时序；事件风暴可能触发上限 & 测量真实 turn 延迟、CPU、日志体积和丢失率 \\
+  报告构建依赖未锁定 & 本次 PDF 使用系统 ReportLab；当前主机没有 XeLaTeX & 增加 docs 可选依赖和干净环境构建检查 \\
+  \bottomrule
+\end{longtable}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{2026 年 7 月 21 日验证结果}
+  \begin{tabularx}{\textwidth}{L{61mm}L{34mm}Y}
+    \toprule
+    命令 & 结果 & 说明 \\
+    \midrule
+    \Code{.venv/bin/python -m pytest -q} & 176 passed & 2026-07-21 本机 Linux 全量回归，9.77 秒 \\
+    Codex CLI 0.144.1 + inotify/strace & 通过 & 真实 initialize 采到 16899 条 syscall、46 个 PID、200 条网络事件；树外文件只有 inotify，无 PID \\
+    surfaced reasoning 启动烟测 & 通过 & 真实 app-server 接受 show_raw_agent_reasoning；manifest 明示 hidden_chain_of_thought=false；未调用模型 \\
+    \Code{python -m compileall -q src tests} & 通过 & 同时检查了报告生成脚本 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+自动化回归覆盖协议客户端、透明网关、交互 monitor / attach、多轮与重连、审批透传、Token 用量、快照、函数映射、真实 CPython/GCC 运行时追踪、语义对齐和报告最小化。Linux 测试还覆盖 inotify、strace 解析、PID 与系统调用语义、进程组清理、事件上限、观察丢失和 HTML 展示上限。测试通过只能说明实现与这些用例一致，不能替代真实项目评测。
+
+\subsection{固定 demo 的解释边界}
+
+\begin{itemize}
+  \item 5 次工具调用都是 Bash，没有验证 apply\_patch、MCP、子代理、权限请求或 compact。
+  \item 只有一个两行 Python 文件和一个函数；没有 C/C++ demo，也没有人工标注后的定位准确率。
+  \item \Code{python3 main.py} 不是测试，\Code{hello()} 从未被调用；页面中的 Reads=2 表示两条读取命令覆盖了它的源码区间。
+  \item 固定 demo 没有启用 file-audit；其工作区变化仍来自 item 边界扫描，不能拿来证明 inotify 的召回率。
+  \item 启用 inotify 后可以保留更多短暂和后台路径事件；同时启用 os-audit 时，只有落在 app-server 后代进程树里的系统调用才带 PID。
+  \item 启用 os-audit 后，任意后代程序内部的 open/read/write/connect 等调用可以产生系统级 READS、WRITES 和网络边；进程树之外仍不可见。
+  \item 固定 demo 没有启用 os-audit，不能拿它证明 PID、只读访问或网络追踪效果。
+  \item Codex CLI 0.144.1 的真实烟测验证 initialize、inotify 树外路径、strace 进程树、网络端点和 HTML 链路。另一次启动验证 surfaced-reasoning 配置可被 app-server 接受。两次都没有调用模型，不能替代完整审批、工具执行和模型 turn 的版本兼容测试。
+\end{itemize}
+
+\subsection{下一步顺序}
+
+\begin{enumerate}
+  \item 先修页面正确性：相对时间、Pre/command/Post 聚合和受限详情放在同一张调用卡中。
+  \item 补 Token 用量和 runtime 专用视图；按 thread、进程和函数过滤，避免 activation 淹没动作时间线。
+  \item 建立多文件基准：覆盖 Python/C、patch、MCP、子代理、并发/后台写入、文件只读、网络连接、事件风暴、失败测试与重测。
+  \item 用完整交互 turn 做 Codex CLI 版本兼容测试，再量化定位准确率、记录丢失和额外开销。
+\end{enumerate}
+
+% =============================================================================
+\clearpage
+\section{结论}
+
+CodexScope v0.5.0 已能旁路监控正常 Codex TUI。可选 inotify 保留工作区路径通知；可选 strace 给 app-server 后代进程补上 PID/TID、进程创建、只读/写入和网络系统调用证据。交互版支持多轮、重连和原样审批透传；两类 Linux 证据与快照、Hook、函数映射、溯源图和离线页面复用同一处理链。
+
+固定 demo 仍只证明旧采集链能连续工作；Linux 文件与系统调用后端由自动化测试和本机烟测验证，尚未形成真实仓库 ground truth。未完成项包括整机/跨平台审计、多 TUI 并发、runtime 专用页面、完整交互兼容矩阵，以及准确率、召回率和性能测量。隐藏思维链不在可采集范围内。当前版本适合本机研究和诊断，不应按生产级审计工具评价。
+
+\subsection*{代码位置}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{L{35mm}L{66mm}Y}
+    \toprule
+    部分 & 文件 & 主要入口 \\
+    \midrule
+    交互监控 & \File{gateway.py / monitor.py / cli.py} & \Code{UnixSocketGateway / monitor_codex / attach} \\
+    非交互运行 & \File{appserver.py / runner.py} & \Code{AppServerClient / run_codex_trace} \\
+    Hook 配置 & \File{config/hooks.toml.example} & \Code{PreToolUse / PostToolUse} \\
+    Hook 采集 & \File{hook_collector.py} & \Code{_read_stdin / build_record / main} \\
+    统一事件与 Token & \File{normalize.py / enrich.py / model.py} & \Code{normalize_run / token_usage / CanonicalEvent} \\
+    命令分析 & \File{commands.py} & \Code{classify_command} \\
+    工作区变化 & \File{snapshots.py} & \Code{scan_after} \\
+    Linux 文件观察 & \File{fswatch.py / monitor.py} & \Code{InotifyWorkspaceObserver / file-audit windows} \\
+    Linux 进程树审计 & \File{osaudit.py / monitor.py} & \Code{StraceAuditCollector / os_audit.jsonl} \\
+    函数定位 & \File{symbols.py} & \Code{SymbolIndex} \\
+    运行时追踪 & \File{function_trace.py / runtime_*} & \Code{FunctionTraceCollector} \\
+    溯源图 & \File{provenance.py} & \Code{build_provenance} \\
+    跨 run 比较 & \File{align.py / cli.py} & \Code{tokens_from_actions / align_tokens} \\
+    页面 & \File{render.py} & \Code{_display_event / render_timeline} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+本报告的实验数字来自 \File{test/demo-run}；两张页面截图来自同一目录下实际生成的 \File{timeline.html}。
+
+\end{document}

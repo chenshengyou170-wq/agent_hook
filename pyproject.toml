@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codexscope"
+version = "0.5.0"
+description = "Cross-layer action provenance and function-level diagnosis for Codex runs"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "tree-sitter>=0.25,<0.27",
+  "tree-sitter-c>=0.23,<0.25",
+  "tree-sitter-cpp>=0.23,<0.25",
+  "tree-sitter-python>=0.23,<0.25",
+  "websockets>=15,<16",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[project.scripts]
+codexscope = "codexscope.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+codexscope = [
+  "templates/*.toml.example",
+  "templates/*.html",
+  "runtime/*.c",
+  "runtime/*.h",
+]

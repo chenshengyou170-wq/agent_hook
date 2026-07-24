@@ -1,0 +1,564 @@
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\geometry{a4paper, margin=2.5cm}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, backgrounds}
+
+\definecolor{codebg}{RGB}{248, 248, 248}
+\definecolor{codeframe}{RGB}{221, 221, 221}
+\definecolor{keyword}{RGB}{0, 119, 170}
+\definecolor{string}{RGB}{163, 21, 21}
+\definecolor{comment}{RGB}{0, 128, 0}
+
+\lstset{
+  basicstyle=\small\ttfamily,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  breaklines=true,
+  showstringspaces=false,
+  tabsize=2,
+  keywordstyle=\color{keyword},
+  stringstyle=\color{string},
+  commentstyle=\color{comment},
+  language=Python,
+  morekeywords={async,await,dataclass,Self},
+}
+
+\title{CodexScope: Cross-Layer Action Provenance and Function-Level Diagnosis for Codex Runs}
+\author{Technical Report}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+CodexScope is a cross-layer action provenance and function-level diagnosis toolkit for Codex agent runs.
+It simultaneously collects the Codex app-server bidirectional protocol stream and lifecycle hooks,
+normalizes command execution, file changes, and MCP tool calls into a unified event model,
+and maps file-level actions to function-level impact using Git snapshots and tree-sitter parsers.
+It finally builds a confidence-calibrated provenance graph and generates a visual HTML report.
+This document describes its design principles, key code implementation, and experimental results from a real demo run.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Introduction}
+\label{sec:intro}
+
+As LLM-powered coding assistants such as OpenAI Codex become widely adopted in software development,
+the commands, file modifications, and test runs executed by the agent grow increasingly complex and hard to audit.
+When debugging a failed agent run, developers often need to answer questions such as:
+
+\begin{itemize}
+  \item Which commands were executed, and in what order?
+  \item Which files were read, modified, or attempted to be modified?
+  \item Which functions were affected by those changes?
+  \item Which file change caused a particular test failure?
+  \item Why did two runs produce different results?
+\end{itemize}
+
+Existing tools (e.g., IDE local history, Git diff) can only answer parts of these questions and lack a complete record of the agent's internal action sequence.
+CodexScope aims to fuse heterogeneous evidence produced during a Codex run---app-server protocol streams, lifecycle hooks, and Git workspace snapshots---into a unified, interpretable action provenance graph to support function-level diagnosis and run comparison.
+
+\section{Design Principles}
+\label{sec:principle}
+
+\subsection{Overall Architecture}
+
+The core data flow of CodexScope is shown in Figure~\ref{fig:pipeline}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=0.8cm,
+  box/.style={rectangle, draw, rounded corners, minimum width=3.2cm, minimum height=0.9cm, align=center, font=\small},
+  arrow/.style={-{Stealth[length=2.5mm]}, thick}
+]
+  \node[box] (src) {Codex app-server\\+ lifecycle hooks};
+  \node[box, right=of src] (redact) {Redaction\\Bounding};
+  \node[box, right=of redact] (norm) {Event\\Normalizer};
+  \node[box, below=of norm] (enrich) {Enricher\\(Git + AST)};
+  \node[box, below=of enrich] (graph) {Provenance\\Graph};
+  \node[box, left=of graph] (report) {Timeline.html\\Report};
+
+  \draw[arrow] (src) -- (redact);
+  \draw[arrow] (redact) -- (norm);
+  \draw[arrow] (norm) -- (enrich);
+  \draw[arrow] (enrich) -- (graph);
+  \draw[arrow] (graph) -- (report);
+\end{tikzpicture}
+\caption{CodexScope core data flow}
+\label{fig:pipeline}
+\end{figure}
+
+The pipeline consists of five stages:
+
+\begin{enumerate}
+  \item \textbf{Collection}: capture app-server protocol stream and lifecycle hooks;
+  \item \textbf{Redaction/Bounding}: recursively remove credentials and limit payload size;
+  \item \textbf{Normalization}: convert events from different sources into a unified \texttt{CanonicalEvent};
+  \item \textbf{Enrichment}: map file-level actions to function-level impact using Git snapshots and tree-sitter;
+  \item \textbf{Graph/Report}: build a confidence-calibrated provenance graph and generate a visual report.
+\end{enumerate}
+
+\subsection{Why Both App-Server and Hooks}
+
+Codex CLI exposes two independent interfaces:
+
+\begin{itemize}
+  \item \textbf{app-server}: a JSON-RPC over JSONL bidirectional protocol stream, the primary source of events including thread, turn, item, command execution, file changes, and MCP calls.
+  \item \textbf{lifecycle hooks}: external commands triggered at policy boundaries such as \texttt{PreToolUse}, \texttt{PostToolUse}, \texttt{PermissionRequest}, compaction, and subagent start/stop, providing independent audit evidence.
+\end{itemize}
+
+They complement each other: app-server provides the complete action sequence, while hooks provide independent observations at permission boundaries.
+However, a hook invocation is evidence, not proof of causality; CodexScope explicitly labels inferred edges with confidence values to avoid mistaking correlation for causation.
+
+\paragraph{Repository update (2026-07-20).}
+This report's fixed demo uses static read/write-to-function mapping. The current repository additionally provides opt-in CPython profiling and a compiled C/C++ \texttt{-finstrument-functions} runtime for actual enter/exit activation spans and nearest tracked call ancestry. The backend is off by default and is documented in \texttt{doc/RUNTIME\_FUNCTION\_TRACE.md}; the historical demo counts in this report are unchanged.
+
+\subsection{Unified Event Model}
+
+All events are normalized into \texttt{CanonicalEvent}, whose key fields include:
+
+\begin{lstlisting}[language=Python, caption=CanonicalEvent core fields (model.py)]
+@dataclass(slots=True)
+class CanonicalEvent:
+    event_id: str
+    seq: int
+    source: EventSource          # app_server / hook / runtime / derived
+    source_event: str
+    action_type: str             # command_execution / file_change / ...
+    actor: str = "main_agent"
+    timestamp_start_ns: int | None = None
+    timestamp_end_ns: int | None = None
+    tool: str | None = None
+    operation: str | None = None
+    status: EventStatus = EventStatus.UNKNOWN
+    targets: list[str] = field(default_factory=list)
+    affected_files: list[str] = field(default_factory=list)
+    affected_functions: list[FunctionRef] = field(default_factory=list)
+    executed_functions: list[FunctionRef] = field(default_factory=list)
+    process_instance_id: str | None = None
+    runtime_thread_id: int | None = None
+    call_id: str | None = None
+    caller_event_id: str | None = None
+    trigger: str | None = None
+    trigger_confidence: float | None = None
+\end{lstlisting}
+
+\subsection{Function-Level Mapping}
+
+Function mapping is one of the core capabilities of CodexScope. The workflow is:
+
+\begin{enumerate}
+  \item Parse app-server \texttt{commandActions} or use shell-text heuristics to identify file paths and line ranges read or modified by a command;
+  \item Compute file differences using Git snapshots (baseline vs. after-command);
+  \item Parse Python/C/C++ files with tree-sitter to extract function symbols;
+  \item Map file read/write line ranges to intersecting function definition intervals.
+\end{enumerate}
+
+\subsection{Provenance Graph and Confidence}
+
+The provenance graph contains action, file, function, test, and actor nodes, with edge types such as:
+
+\begin{verbatim}
+PERFORMS  PRECEDES  TRIGGERS  READS  WRITES  ATTEMPTS_WRITE  MODIFIES
+EXECUTES  CALLS
+RUNS_TEST  TESTS  RETESTS  FIXES  CAUSES_FAILURE  AFFECTS_TEST
+\end{verbatim}
+
+Confidence design:
+
+\begin{itemize}
+  \item Direct protocol/Git evidence: 1.0
+  \item AST-mapping inference: 0.75--0.85
+  \item Test-transition causal inference: 0.5--0.9
+  \item Temporal trigger inference: lower confidence, explicitly labeled as inference rather than causation
+\end{itemize}
+
+\section{Code Implementation}
+\label{sec:code}
+
+\subsection{Project Structure}
+
+\begin{lstlisting}[language=bash, caption=Key source files]
+codexscope/
++-- src/codexscope/
+|   +-- appserver.py        # JSON-RPC app-server client
+|   +-- runner.py           # orchestration of a single run
+|   +-- hook_collector.py   # lifecycle hook collector
+|   +-- normalize.py        # event normalization
+|   +-- enrich.py           # function/test/change enrichment
+|   +-- provenance.py       # provenance graph construction
+|   +-- symbols.py          # tree-sitter symbol extraction
+|   +-- commands.py         # shell command parsing and classification
+|   +-- snapshots.py        # Git snapshot management
+|   +-- render.py           # HTML report generation
+|   \-- redaction.py        # credential redaction
+\end{lstlisting}
+
+\subsection{Hook Collector}
+
+The hook collector \texttt{hook\_collector.py} is a standalone command-line tool that reads one JSON object from stdin, redacts it recursively, and appends it to a JSONL spool.
+
+\begin{lstlisting}[language=Python, caption=Hook collector core logic]
+def build_record(payload: dict[str, Any]) -> dict[str, Any]:
+    redacted = redact_event(payload, limits=DEFAULT_LIMITS)
+    record: dict[str, Any] = {
+        "schema": HOOK_SCHEMA,
+        "source": HOOK_SOURCE,
+        "wall_time_ns": time.time_ns(),
+        "monotonic_ns": time.monotonic_ns(),
+    }
+    for key in _LIFTED_FIELDS:
+        if key in redacted:
+            record[key] = redacted[key]
+    record["payload"] = redacted
+    return record
+
+def collect_once(path: Path, payload: dict[str, Any]) -> None:
+    spool = _validate_spool(path)
+    append_jsonl_locked(spool, build_record(payload))
+\end{lstlisting}
+
+\subsection{App-Server Client}
+
+\texttt{appserver.py} implements the JSON-RPC client for \texttt{codex app-server}, supporting request/response, server-initiated requests, callback queues, timeouts, and graceful shutdown.
+
+\begin{lstlisting}[language=Python, caption=AppServerClient key abstraction]
+class AppServerClient:
+    """Robust JSON-RPC-over-JSONL client for `codex app-server`."""
+
+    def __init__(self, codex_bin: str, recorder: JsonlRecorder, ...):
+        ...
+
+    async def request(self, method: str, params: dict[str, Any]) -> Any:
+        ...  # send request and wait for response
+
+    async def notify(self, method: str, params: dict[str, Any]) -> None:
+        ...  # send notification
+\end{lstlisting}
+
+\subsection{Function Symbol Extraction}
+
+\texttt{symbols.py} uses tree-sitter to parse Python/C/C++ functions and provides fallbacks to AST/regex.
+
+\begin{lstlisting}[language=Python, caption=tree-sitter symbol extraction]
+class SymbolIndex:
+    def __init__(self, symbols: Iterable[Symbol], *, line_count: int | None = None):
+        self.symbols = sorted(symbols, ...)
+
+    @classmethod
+    def from_file(cls, path: Path) -> "SymbolIndex":
+        return cls.from_bytes(path.read_bytes(), path.suffix)
+
+    def symbols_for_lines(self, lines: Iterable[int]) -> list[Symbol]:
+        """Map point locations to the smallest enclosing function."""
+        ...
+
+    def symbols_for_range(self, start_line, end_line) -> list[Symbol]:
+        """Return all functions intersecting a file-read interval."""
+        ...
+\end{lstlisting}
+
+\subsection{Runner Orchestration}
+
+\texttt{runner.py}'s \texttt{run\_codex\_trace} orchestrates the full workflow:
+
+\begin{lstlisting}[language=Python, caption=Runner single-run workflow]
+async def run_codex_trace(repo, prompt, run_dir, ...):
+    # 1. Verify clean Git worktree
+    git = await asyncio.to_thread(git_metadata, repo, require_clean=True)
+    layout = RunLayout.create(run_dir, repo=repo)
+
+    # 2. Start app-server client
+    client = AppServerClient(codex_bin, recorder, env={SPOOL_ENV: str(layout.hooks_raw)})
+    register_handlers(client)
+
+    # 3. Start thread and turn
+    thread_result = await client.request("thread/start", ...)
+    turn_result = await client.request("turn/start", {"input": [...]})
+
+    # 4. Wait for turn completion or timeout
+    terminal_params = await _wait_for_terminal_or_reader_failure(...)
+\end{lstlisting}
+
+\section{Experiments}
+\label{sec:experiment}
+
+\subsection{Environment}
+
+\begin{table}[htbp]
+\centering
+\caption{Experimental environment}
+\begin{tabular}{ll}
+\toprule
+\textbf{Item} & \textbf{Value} \\
+\midrule
+CodexScope version & 0.2.0 \\
+Python version & 3.11.9 \\
+Codex CLI version & 0.144.1 \\
+Model & kimi-for-coding \\
+Run timestamp & 2026-07-18T05:06:18 UTC \\
+Run duration & 18.3 seconds \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Task}
+
+Demo Git repository:
+
+\begin{lstlisting}[language=bash, caption=Demo repository initial state]
+/home/abc/zju/codexscope/test/demo-repo
+\end{lstlisting}
+
+Initial \texttt{main.py}:
+
+\begin{lstlisting}[language=Python]
+def hello():
+    return "world"
+\end{lstlisting}
+
+Prompt submitted to Codex:
+
+\begin{quote}
+Change the hello function to return hello world and run python main.py
+\end{quote}
+
+\subsection{Command}
+
+\begin{lstlisting}[language=bash, caption=Running codexscope run]
+cd /home/abc/zju/codexscope
+.venv/bin/python -m codexscope run \
+  --repo /home/abc/zju/codexscope/test/demo-repo \
+  --prompt "Change the hello function to return hello world and run python main.py" \
+  --out /home/abc/zju/codexscope/test/demo-run \
+  --timeout 300
+\end{lstlisting}
+
+\subsection{Results}
+
+\subsubsection{Event Statistics}
+
+\begin{table}[htbp]
+\centering
+\caption{Normalized event statistics}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Source} & \textbf{Count} & \textbf{Ratio} \\
+\midrule
+app\_server & 31 & 70.5\% \\
+hook & 13 & 29.5\% \\
+\midrule
+\textbf{Total} & \textbf{44} & \textbf{100\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Action type distribution}
+\begin{tabular}{lr}
+\toprule
+\textbf{Action type} & \textbf{Count} \\
+\midrule
+command\_execution & 5 \\
+reasoning & 6 \\
+hook & 13 \\
+hook\_input & 13 \\
+thread & 3 \\
+turn & 2 \\
+user\_message & 1 \\
+agent\_message & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Shell Command Sequence}
+
+\begin{table}[htbp]
+\centering
+\caption{Five shell commands executed in the demo run}
+\begin{tabular}{clp{6cm}c}
+\toprule
+\textbf{Seq} & \textbf{Command} & \textbf{Purpose} & \textbf{Status} \\
+\midrule
+12 & \texttt{find ... *.py} & Find Python files & completed \\
+18 & \texttt{cat main.py} & Read main.py & completed \\
+24 & \texttt{sed -i 's/return "world"/return "hello world"/' main.py} & Modify function return & completed \\
+30 & \texttt{cat main.py \&\& python main.py} & Verify (failed) & failed \\
+36 & \texttt{python3 main.py} & Run again to verify & completed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Function Mapping Results}
+
+\textbf{Read mapping}: \texttt{cat main.py} (seq 18) was correctly mapped to \texttt{main.py::hello} with confidence 0.98.
+
+\begin{lstlisting}[caption=Read function mapping result]
+{
+  "read_functions": [
+    {
+      "path": "main.py",
+      "name": "hello",
+      "start_line": 1,
+      "end_line": 2,
+      "role": "read",
+      "confidence": 0.98,
+      "evidence": "cat"
+    }
+  ]
+}
+\end{lstlisting}
+
+\textbf{Modify mapping}: \texttt{sed -i ...} (seq 24) was correctly mapped to \texttt{main.py::hello} with confidence 0.93.
+
+\begin{lstlisting}[caption=Modify function mapping result]
+{
+  "affected_files": ["main.py"],
+  "affected_functions": [
+    {
+      "path": "main.py",
+      "name": "hello",
+      "start_line": 1,
+      "end_line": 2,
+      "role": "write",
+      "confidence": 0.93,
+      "evidence": "workspace_snapshot_diff+ast"
+    }
+  ]
+}
+\end{lstlisting}
+
+\subsubsection{File Change Detection}
+
+Because the \texttt{sed} command did not trigger an app-server \texttt{fileChange} event, CodexScope detected the change via workspace hash scan:
+
+\begin{lstlisting}[caption=Workspace hash scan detection result]
+{
+  "seq": 146,
+  "path": "main.py",
+  "before_sha256": "3781b31e682514227ba5b1df40d14f3f766715d0cd16786df06c29439a25fa0b",
+  "after_sha256": "e236c550b8cfda09bbe547784ae89a5dc143d05eeb51d2f4a437e2f4b76802d1",
+  "reported_by_app_server": false,
+  "capture_source": "workspace_hash_scan"
+}
+\end{lstlisting}
+
+Modified \texttt{main.py}:
+
+\begin{lstlisting}[language=Python]
+def hello():
+    return "hello world"
+\end{lstlisting}
+
+\subsubsection{Provenance Graph Statistics}
+
+\begin{table}[htbp]
+\centering
+\caption{Provenance graph statistics}
+\begin{tabular}{lr}
+\toprule
+\textbf{Metric} & \textbf{Value} \\
+\midrule
+Total nodes & 47 \\
+Total edges & 115 \\
+Direct-evidence edges (confidence=1.0) & 110 \\
+Inferred edges (confidence<1.0) & 5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Node type distribution:
+
+\begin{table}[htbp]
+\centering
+\caption{Provenance graph node type distribution}
+\begin{tabular}{lr}
+\toprule
+\textbf{Node type} & \textbf{Count} \\
+\midrule
+hook & 13 \\
+hook\_input & 13 \\
+reasoning & 6 \\
+command\_execution & 5 \\
+thread / turn & 5 \\
+actor & 1 \\
+file & 1 \\
+function & 1 \\
+user\_message / agent\_message & 2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Key inferred edges:
+
+\begin{table}[htbp]
+\centering
+\caption{Edges with confidence < 1.0}
+\begin{tabular}{llllc}
+\toprule
+\textbf{Type} & \textbf{Source} & \textbf{Target} & \textbf{Evidence} & \textbf{Conf.} \\
+\midrule
+READS & seq 18 command & main.py::hello & cat & 0.98 \\
+MODIFIES & seq 24 command & main.py::hello & diff+ast & 0.93 \\
+WRITES & seq 24 command & main.py & hash scan & 0.93 \\
+READS & seq 30 command & main.py::hello & cat & 0.82 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Analysis}
+\label{sec:analysis}
+
+\subsection{Capture Correctness}
+
+\begin{itemize}
+  \item \textbf{App-server stream}: 31 events were fully captured, including thread/turn lifecycle, 5 command executions, reasoning steps, and messages.
+  \item \textbf{Lifecycle hooks}: 13 hook events matched the 5 shell commands, with \texttt{PreToolUse/PostToolUse} pairs and no omissions.
+  \item \textbf{Normalization}: 44 events were correctly merged and sorted, with no anomalies.
+\end{itemize}
+
+\subsection{Function Mapping Correctness}
+
+\begin{itemize}
+  \item \texttt{cat main.py} was correctly identified as a read of \texttt{hello};
+  \item \texttt{sed -i ...} was correctly identified as a modification of \texttt{hello}, and \texttt{main.py} was detected as changed;
+  \item Because the command ran through a shell rather than a \texttt{fileChange} event, the 0.93 confidence reasonably reflects the inferred nature of the mapping.
+\end{itemize}
+
+\subsection{Failed Command Analysis}
+
+The compound command at seq 30, \texttt{cat main.py \&\& python main.py}, was marked as \texttt{failed}.
+This may be because the first \texttt{python main.py} execution failed before the model completed the fix, or because one step of the compound command returned non-zero.
+CodexScope correctly recorded the failure status, but since it is not a pytest/unittest command, no \texttt{test\_outcome} was assigned.
+
+\subsection{Current Limitations}
+
+\begin{enumerate}
+  \item \textbf{Runner tests hang}: 8 tests in \texttt{tests/test\_runner.py} have an async deadlock and need to be fixed.
+  \item \textbf{Visualization}: the current report is an inline HTML page; a React/TypeScript client could be added.
+  \item \textbf{Test recognition}: script executions like \texttt{python main.py} are not recognized as tests, so no test-transition edges are produced.
+  \item \textbf{Causality}: trigger inference is currently based on temporal proximity and needs validation across more scenarios.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+CodexScope successfully implements the core capabilities of cross-layer action provenance and function-level diagnosis for Codex runs.
+The experiments show that it can collect app-server protocol streams and lifecycle hooks simultaneously, normalize events correctly,
+map file-level actions to function-level impact using Git snapshots and tree-sitter, and build a confidence-calibrated provenance graph.
+Current issues focus on the async stability of runner tests and further upgrades to the visualization interface.
+Future work follows the Build order outlined in the README, including OpenTelemetry adapters, Linux ground-truth adapters, and a React client.
+
+\end{document}

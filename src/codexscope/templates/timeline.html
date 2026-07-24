@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>CodexScope 统一观测台</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3f6fb;
+      --panel: #ffffff;
+      --panel-soft: #f8fafc;
+      --text: #172033;
+      --muted: #64748b;
+      --line: #dce3ed;
+      --brand: #2256d8;
+      --brand-soft: #eaf0ff;
+      --green: #087443;
+      --green-soft: #e7f8ef;
+      --red: #b42318;
+      --red-soft: #fff0ee;
+      --amber: #8a4b08;
+      --amber-soft: #fff6df;
+      --violet: #6d3ac1;
+      --violet-soft: #f3ecff;
+      --shadow: 0 8px 28px rgba(25, 42, 70, .08);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.55 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    code { overflow-wrap: anywhere; }
+    .shell { max-width: 1680px; margin: 0 auto; padding: 20px; }
+    .topbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 24px 26px;
+      border-radius: var(--radius);
+      color: white;
+      background: linear-gradient(125deg, #142b5f 0%, #2256d8 62%, #527cf0 100%);
+      box-shadow: var(--shadow);
+    }
+    .topbar h1 { margin: 0; font-size: 25px; letter-spacing: -.02em; }
+    .topbar p { margin: 5px 0 0; color: #dbe6ff; }
+    .run-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+    .meta-chip {
+      max-width: 360px;
+      padding: 5px 10px;
+      border: 1px solid rgba(255,255,255,.25);
+      border-radius: 999px;
+      background: rgba(255,255,255,.11);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .warning {
+      margin: 14px 0;
+      padding: 12px 15px;
+      border: 1px solid #efcc83;
+      border-radius: 10px;
+      color: #68400b;
+      background: var(--amber-soft);
+    }
+    .tabs {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      gap: 7px;
+      margin: 14px 0;
+      padding: 8px;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(255,255,255,.94);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 3px 14px rgba(25,42,70,.06);
+    }
+    .tab {
+      flex: 0 0 auto;
+      padding: 8px 13px;
+      border: 0;
+      border-radius: 8px;
+      color: #45536a;
+      background: transparent;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 650;
+    }
+    .tab:hover { background: #f1f5f9; }
+    .tab.active { color: var(--brand); background: var(--brand-soft); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .section {
+      margin-bottom: 14px;
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      box-shadow: 0 3px 16px rgba(25,42,70,.045);
+    }
+    .section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+    .section h2, .section h3 { margin: 0; }
+    .section h2 { font-size: 18px; }
+    .section h3 { font-size: 15px; }
+    .help { margin-top: 4px; color: var(--muted); }
+    .coverage {
+      flex: 0 0 auto;
+      padding: 5px 9px;
+      border-radius: 999px;
+      color: var(--brand);
+      background: var(--brand-soft);
+      font-size: 12px;
+      font-weight: 650;
+    }
+    .coverage.sampled { color: var(--amber); background: var(--amber-soft); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 11px; }
+    .card {
+      min-height: 92px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: linear-gradient(180deg, #fff, #f9fbff);
+    }
+    .card .value { font-size: 25px; font-weight: 760; letter-spacing: -.02em; }
+    .card .label { color: var(--muted); }
+    .card .sub { margin-top: 4px; color: #8290a4; font-size: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    input, select {
+      min-height: 36px;
+      padding: 7px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      color: var(--text);
+      background: white;
+      font: inherit;
+    }
+    input[type="search"] { min-width: min(360px, 100%); flex: 1 1 280px; }
+    select { max-width: 310px; }
+    .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid #e8edf4; text-align: left; vertical-align: top; }
+    th { position: sticky; top: 0; z-index: 1; color: #4b5b72; background: #f7f9fc; font-size: 12px; white-space: nowrap; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: #fafcff; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      margin: 1px 3px 1px 0;
+      padding: 2px 7px;
+      border: 1px solid #d7deea;
+      border-radius: 999px;
+      color: #46556d;
+      background: #f5f7fa;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .badge.completed { color: var(--green); border-color: #b7e2ca; background: var(--green-soft); }
+    .badge.failed, .badge.incomplete { color: var(--red); border-color: #f3c2bc; background: var(--red-soft); }
+    .badge.runtime { color: var(--violet); border-color: #d9c8f5; background: var(--violet-soft); }
+    .badge.hook { color: var(--brand); border-color: #c7d5fb; background: var(--brand-soft); }
+    .badge.os { color: var(--amber); border-color: #efd69a; background: var(--amber-soft); }
+    .muted { color: var(--muted); }
+    .danger { color: var(--red); }
+    .nowrap { white-space: nowrap; }
+    .event-title { font-weight: 680; }
+    .event-op { max-width: 680px; margin-top: 3px; color: #40506a; overflow-wrap: anywhere; }
+    .ids { max-width: 430px; font-size: 12px; }
+    .call-name { padding-left: min(calc(var(--depth, 0) * 17px), 340px); white-space: nowrap; }
+    .call-name::before { content: "↳ "; color: #8d99aa; }
+    details { margin-top: 5px; }
+    details summary { color: var(--brand); cursor: pointer; user-select: none; }
+    pre {
+      max-height: 420px;
+      margin: 8px 0 0;
+      padding: 11px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: #26344c;
+      background: #f7f9fc;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; color: var(--muted); }
+    .pager-actions { display: flex; align-items: center; gap: 7px; }
+    button.small {
+      padding: 5px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      color: #36455d;
+      background: white;
+      cursor: pointer;
+    }
+    button.small:disabled { opacity: .45; cursor: default; }
+    .empty { padding: 28px; color: var(--muted); text-align: center; }
+    .count-list { display: grid; grid-template-columns: minmax(120px, 1fr) auto; gap: 5px 12px; }
+    .count-list div { padding-bottom: 4px; border-bottom: 1px dashed #e4e9f0; }
+    .bar { height: 7px; margin-top: 3px; border-radius: 99px; background: #e9eef6; overflow: hidden; }
+    .bar > span { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
+    @media (max-width: 860px) {
+      .shell { padding: 10px; }
+      .topbar { display: block; padding: 18px; }
+      .run-meta { justify-content: flex-start; margin-top: 12px; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .section { padding: 14px; }
+      .section-head { display: block; }
+      .coverage { display: inline-block; margin-top: 7px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div>
+        <h1>CodexScope 统一观测台</h1>
+        <p>动作、Hook、运行时调用链与操作系统证据集中展示</p>
+      </div>
+      <div class="run-meta" id="run-meta"></div>
+    </header>
+    <div class="warning" id="safety-warning"></div>
+    <div class="warning" id="showcase-warning" hidden></div>
+
+    <nav class="tabs" aria-label="报告分区">
+      <button class="tab active" data-tab="overview">总览</button>
+      <button class="tab" data-tab="actions">动作时间线</button>
+      <button class="tab" data-tab="hooks">Hook 详情</button>
+      <button class="tab" data-tab="runtime">函数调用链</button>
+      <button class="tab" data-tab="os">系统调用</button>
+      <button class="tab" data-tab="relations">关联关系</button>
+    </nav>
+
+    <main>
+      <section class="panel active" data-panel="overview">
+        <div class="section" id="showcase-sources-section" hidden>
+          <div class="section-head"><div><h2>组合展示的数据来源</h2><div class="help">每个分区保留各自测试内部的关系；不同来源之间不建立因果关联。</div></div></div>
+          <div id="showcase-sources"></div>
+        </div>
+        <div class="section">
+          <div class="section-head">
+            <div><h2>采集概览</h2><div class="help">统计基于全部 canonical 事件；明细量过大时只嵌入代表性样本。</div></div>
+          </div>
+          <div class="cards" id="overview-cards"></div>
+        </div>
+        <div class="grid-2">
+          <div class="section"><h3>Hook 类型覆盖</h3><div class="help">app-server 与 collector 是独立观测，不按时间强行合并。</div><div id="hook-counts"></div></div>
+          <div class="section"><h3>系统调用覆盖</h3><div class="help">按 syscall 聚合全部记录。</div><div id="syscall-counts"></div></div>
+        </div>
+        <div class="section">
+          <div class="section-head"><div><h2>完整性与丢失诊断</h2><div class="help">“未观察到”不等于“没有发生”；invalid、gap、drop 和 limit 信息在这里保留。</div></div></div>
+          <div class="grid-2" id="diagnostics"></div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="actions">
+        <div class="section">
+          <div class="section-head"><div><h2>动作时间线</h2><div class="help">高层 turn、tool、文件、审批与 Hook 动作；runtime 和 syscall 在各自分区展示。</div></div><span id="actions-coverage"></span></div>
+          <div class="filters">
+            <input id="action-search" type="search" placeholder="搜索操作、工具、文件、函数、事件 ID">
+            <select id="action-type"><option value="">全部类型</option></select>
+            <select id="action-status"><option value="">全部状态</option></select>
+          </div>
+          <div id="action-table"></div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="hooks">
+        <div class="section">
+          <div class="section-head"><div><h2>Hook 详情</h2><div class="help">展示已采集且已脱敏的 Hook payload、作用域 ID、异常与精确关联证据。</div></div><span id="hooks-coverage"></span></div>
+          <div class="cards" id="hook-cards"></div>
+        </div>
+        <div class="section">
+          <div class="filters">
+            <input id="hook-search" type="search" placeholder="搜索 Hook、工具、ID、payload">
+            <select id="hook-name"><option value="">全部 Hook</option></select>
+            <select id="hook-source"><option value="">全部来源</option></select>
+            <select id="hook-correlation"><option value="">全部关联状态</option><option value="yes">已关联</option><option value="no">未关联</option></select>
+          </div>
+          <div id="hook-table"></div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="runtime">
+        <div class="section">
+          <div class="section-head"><div><h2>运行时函数调用链</h2><div class="help">按 backend、进程实例和线程隔离；父子关系来自最近已追踪 activation，不代表完整语言栈或业务成功。</div></div><span id="runtime-coverage"></span></div>
+          <div class="cards" id="runtime-cards"></div>
+        </div>
+        <div class="section">
+          <div class="filters">
+            <input id="runtime-search" type="search" placeholder="搜索函数、模块、call ID、命令关联">
+            <select id="runtime-process"><option value="">全部进程实例</option></select>
+            <select id="runtime-thread"><option value="">全部线程</option></select>
+            <select id="runtime-language"><option value="">全部语言</option></select>
+            <select id="runtime-status"><option value="">全部状态</option></select>
+          </div>
+          <div id="runtime-table"></div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="os">
+        <div class="section">
+          <div class="section-head"><div><h2>操作系统证据</h2><div class="help">来自受监控 app-server 后代进程树的有界 strace 记录；工具关联仅为时间窗口证据，不是因果证明。</div></div><span id="os-coverage"></span></div>
+          <div class="cards" id="os-cards"></div>
+        </div>
+        <div class="grid-2">
+          <div class="section"><h3>进程汇总</h3><div id="process-table"></div></div>
+          <div class="section"><h3>网络端点</h3><div id="endpoint-table"></div></div>
+        </div>
+        <div class="section">
+          <div class="filters">
+            <input id="os-search" type="search" placeholder="搜索 syscall、进程、路径、端点、参数">
+            <select id="os-pid"><option value="">全部 PID</option></select>
+            <select id="os-syscall"><option value="">全部 syscall</option></select>
+            <select id="os-category"><option value="">全部类别</option></select>
+            <select id="os-status"><option value="">全部状态</option></select>
+          </div>
+          <div id="os-table"></div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="relations">
+        <div class="section">
+          <div class="section-head"><div><h2>跨层关联关系</h2><div class="help">集中展示 Hook→工具、runtime→命令、syscall→工具以及 runtime CALLS。关联保留 evidence 与 confidence。</div></div><span id="relation-coverage"></span></div>
+          <div class="cards" id="graph-cards"></div>
+        </div>
+        <div class="section">
+          <div class="filters">
+            <input id="relation-search" type="search" placeholder="搜索 source、target、关系或证据">
+            <select id="relation-type"><option value="">全部关系</option></select>
+          </div>
+          <div id="relation-table"></div>
+        </div>
+        <div class="section">
+          <div class="section-head"><div><h2>Hook provenance 边</h2><div class="help">保留涉及 Hook 节点的 CONTAINS、PRECEDES、CORRELATES_WITH 等图关系。</div></div><span id="hook-edge-coverage"></span></div>
+          <div id="hook-edge-table"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script id="trace-data" type="application/json">__CODEXSCOPE_TRACE_DATA__</script>
+  <script>
+    'use strict';
+    const data = JSON.parse(document.getElementById('trace-data').textContent);
+    const events = data.events || [];
+    const hooks = data.hooks || [];
+    const runtimeCalls = data.runtime_calls || [];
+    const osSyscalls = data.os_syscalls || [];
+    const reports = data.reports || {};
+    const pageState = Object.create(null);
+    const renderers = Object.create(null);
+    let activeTab = 'overview';
+
+    const byId = id => document.getElementById(id);
+    const esc = value => String(value ?? '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const lower = value => String(value ?? '').toLowerCase();
+    const fmtNumber = value => Number(value || 0).toLocaleString('zh-CN');
+    const fmtTime = (wallNs, monoNs) => {
+      if (wallNs != null && Number.isFinite(Number(wallNs))) {
+        return new Date(Number(wallNs) / 1e6).toISOString().replace('T', ' ').replace('Z', '');
+      }
+      return monoNs == null ? '-' : `mono ${monoNs} ns`;
+    };
+    const fmtDuration = value => value == null ? '-' : `${Number(value).toLocaleString('zh-CN', {maximumFractionDigits: 4})} ms`;
+    const pretty = value => JSON.stringify(value ?? {}, null, 2);
+    const statusBadge = status => `<span class="badge ${esc(status)}">${esc(status || 'unknown')}</span>`;
+    const sourceBadge = (source, kind = '') => `<span class="badge ${esc(kind)}">${esc(source || 'unknown')}</span>`;
+    const coverage = report => {
+      const total = Number(report?.total || 0);
+      const shown = Number(report?.displayed ?? total);
+      const omitted = Number(report?.omitted || 0);
+      const klass = omitted ? 'coverage sampled' : 'coverage';
+      return `<span class="${klass}">总计 ${fmtNumber(total)} · 展示 ${fmtNumber(shown)} · 采样省略 ${fmtNumber(omitted)}</span>`;
+    };
+    const cards = values => values.map(item => `
+      <div class="card"><div class="value">${esc(fmtNumber(item.value))}</div><div class="label">${esc(item.label)}</div>${item.sub ? `<div class="sub">${esc(item.sub)}</div>` : ''}</div>
+    `).join('');
+    const optionValues = (selectId, values) => {
+      const select = byId(selectId);
+      const current = select.value;
+      [...new Set(values.filter(value => value !== '' && value != null).map(String))].sort().forEach(value => {
+        const option = document.createElement('option'); option.value = value; option.textContent = value; select.append(option);
+      });
+      select.value = current;
+    };
+    const countList = counts => {
+      const rows = Object.entries(counts || {}).sort((a, b) => Number(b[1]) - Number(a[1]));
+      const max = Math.max(1, ...rows.map(row => Number(row[1]) || 0));
+      return rows.length ? `<div class="count-list">${rows.map(([name, count]) => `
+        <div><span class="mono">${esc(name)}</span><div class="bar"><span style="width:${Math.max(1, 100 * Number(count) / max)}%"></span></div></div><div>${esc(fmtNumber(count))}</div>
+      `).join('')}</div>` : '<div class="empty">没有记录</div>';
+    };
+    const searchable = values => lower(values.map(value => typeof value === 'string' ? value : pretty(value)).join(' '));
+    const resetPage = key => { pageState[key] = {...(pageState[key] || {}), page: 1}; };
+
+    function pagedTable(targetId, key, rows, headerHtml, rowHtml, rerender, defaultSize = 100) {
+      const state = pageState[key] || (pageState[key] = {page: 1, size: defaultSize});
+      const pages = Math.max(1, Math.ceil(rows.length / state.size));
+      state.page = Math.min(Math.max(1, state.page), pages);
+      const start = (state.page - 1) * state.size;
+      const pageRows = rows.slice(start, start + state.size);
+      const target = byId(targetId);
+      target.innerHTML = `
+        <div class="table-wrap"><table><thead>${headerHtml}</thead><tbody>${pageRows.map(rowHtml).join('') || `<tr><td colspan="12" class="empty">没有匹配记录</td></tr>`}</tbody></table></div>
+        <div class="pager"><span>当前 ${fmtNumber(rows.length ? start + 1 : 0)}–${fmtNumber(Math.min(start + state.size, rows.length))} / ${fmtNumber(rows.length)}</span>
+          <div class="pager-actions"><select class="page-size" aria-label="每页条数">${[25,50,100,250,500].map(size => `<option value="${size}" ${state.size === size ? 'selected' : ''}>${size}/页</option>`).join('')}</select><button class="small prev" ${state.page <= 1 ? 'disabled' : ''}>上一页</button><span>${state.page}/${pages}</span><button class="small next" ${state.page >= pages ? 'disabled' : ''}>下一页</button></div>
+        </div>`;
+      target.querySelector('.prev')?.addEventListener('click', () => { state.page--; rerender(); });
+      target.querySelector('.next')?.addEventListener('click', () => { state.page++; rerender(); });
+      target.querySelector('.page-size')?.addEventListener('change', event => { state.size = Number(event.target.value); state.page = 1; rerender(); });
+    }
+
+    function renderMeta() {
+      const manifest = data.manifest || {};
+      const values = [manifest.run_id, manifest.status, manifest.model_resolved || manifest.model_requested, manifest.git_branch, manifest.git_head ? String(manifest.git_head).slice(0, 12) : ''].filter(Boolean);
+      if (data.showcase?.combined) values.unshift('多测试组合展示');
+      byId('run-meta').innerHTML = values.map(value => `<span class="meta-chip">${esc(value)}</span>`).join('');
+      byId('safety-warning').textContent = `敏感数据提示：${data.safety?.warning || '仅在受信环境查看。'} 内网服务不提供认证或 TLS。`;
+      if (data.showcase?.combined) {
+        const warning = byId('showcase-warning');
+        warning.hidden = false;
+        warning.textContent = `组合数据提示：${data.showcase.warning || '此页面来自多个独立测试，跨来源时间与事件不构成同一次运行的因果链。'}`;
+      }
+    }
+
+    function renderOverview() {
+      const h = reports.hooks || {}, r = reports.runtime || {}, o = reports.os || {}, a = reports.actions || {}, g = reports.graph || {};
+      const sourceSection = byId('showcase-sources-section');
+      const sourceRows = data.showcase?.sources || [];
+      if (data.showcase?.combined && sourceRows.length) {
+        sourceSection.hidden = false;
+        byId('showcase-sources').innerHTML = `<div class="table-wrap"><table><thead><tr><th>展示方面</th><th>数据集</th><th>类型 / 数量</th><th>仓库路径与说明</th></tr></thead><tbody>${sourceRows.map(row => `<tr><td><strong>${esc(row.aspect || '-')}</strong></td><td><span class="badge">${esc(row.label || row.id || '-')}</span></td><td>${esc(row.kind || '-')} · ${esc(fmtNumber(row.count))}</td><td><code>${esc(row.path || '-')}</code>${row.description ? `<div class="muted">${esc(row.description)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+      }
+      byId('overview-cards').innerHTML = cards([
+        {label:'高层动作', value:a.total, sub:`展示 ${fmtNumber(a.displayed ?? a.total)}`},
+        {label:'Hook 观测', value:h.total, sub:`已关联 ${fmtNumber(h.correlated)}`},
+        {label:'完整 Pre/Post 组', value:h.complete_pre_post_pairs},
+        {label:'函数 activation', value:r.total, sub:`${fmtNumber(r.processes)} 进程 / ${fmtNumber(r.threads)} 线程`},
+        {label:'唯一执行函数', value:r.unique_functions, sub:`最大追踪深度 ${fmtNumber(r.max_depth)}`},
+        {label:'系统调用', value:o.total, sub:`失败 ${fmtNumber(o.failed)}`},
+        {label:'网络调用', value:o.network},
+        {label:'Provenance 边', value:g.edge_count, sub:`节点 ${fmtNumber(g.node_count)}`},
+      ]);
+      byId('hook-counts').innerHTML = countList(h.event_names);
+      byId('syscall-counts').innerHTML = countList(o.syscalls);
+      const diagnostics = [
+        ['Hook correlation', data.normalization?.hook_correlation || h],
+        ['Runtime trace', data.normalization?.function_trace || data.collector_summaries?.function_trace || r],
+        ['OS audit', data.normalization?.os_audit || data.collector_summaries?.os_audit || o],
+        ['File audit', data.normalization?.file_audit || data.collector_summaries?.file_audit || {}],
+      ];
+      byId('diagnostics').innerHTML = diagnostics.map(([label, value]) => `<div><h3>${esc(label)}</h3><pre>${esc(pretty(value))}</pre></div>`).join('');
+    }
+
+    function renderActions() {
+      const report = reports.actions || {};
+      byId('actions-coverage').innerHTML = coverage(report);
+      const q = lower(byId('action-search').value), type = byId('action-type').value, status = byId('action-status').value;
+      const rows = events.filter(row => (!type || row.action_type === type) && (!status || row.status === status) && (!q || searchable([row.source_dataset,row.event_id,row.source_event,row.operation,row.tool,row.targets,row.affected_files,row.functions,row.anomalies]).includes(q)));
+      pagedTable('action-table','actions',rows,'<tr><th>时间 / 状态</th><th>动作</th><th>作用域</th><th>文件 / 函数</th></tr>', row => `
+        <tr><td class="nowrap">${statusBadge(row.status)}<div class="muted">${esc(fmtTime(row.wall_start_ns,row.start_ns))}</div><div class="muted">${esc(fmtDuration(row.duration_ms))}</div></td>
+        <td><div class="event-title">${esc(row.action_type)} ${sourceBadge(row.source)} ${row.source_dataset ? sourceBadge(row.source_dataset) : ''}</div><div class="event-op">${esc(row.operation || row.tool || row.source_event)}</div><details><summary>事件详情</summary><pre>${esc(pretty(row))}</pre></details></td>
+        <td class="ids"><div>thread <code>${esc(row.thread_id || '-')}</code></div><div>turn <code>${esc(row.turn_id || '-')}</code></div><div>event <code>${esc(row.event_id)}</code></div></td>
+        <td>${(row.affected_files || []).map(value => `<span class="badge">${esc(value)}</span>`).join('')}${(row.functions || []).map(fn => `<span class="badge">${esc(fn.path)}::${esc(fn.name)} (${esc(fn.role)})</span>`).join('') || '<span class="muted">-</span>'}</td></tr>`, renderActions);
+    }
+
+    function renderHooks() {
+      const report = reports.hooks || {};
+      byId('hooks-coverage').innerHTML = coverage(report);
+      byId('hook-cards').innerHTML = cards([
+        {label:'Hook 观测',value:report.total,sub:`app-server ${fmtNumber(report.appserver)} / collector ${fmtNumber(report.collector)}`},
+        {label:'已关联',value:report.correlated},
+        {label:'带 tool ID 未匹配',value:report.unmatched_with_tool_id},
+        {label:'完整 Pre/Post 组',value:report.complete_pre_post_pairs},
+        {label:'仅 Pre',value:report.pre_only_pairs},
+        {label:'仅 Post',value:report.post_only_pairs},
+      ]);
+      const q = lower(byId('hook-search').value), name = byId('hook-name').value, source = byId('hook-source').value, corr = byId('hook-correlation').value;
+      const rows = hooks.filter(row => (!name || row.hook_event_name === name) && (!source || row.source === source) && (!corr || (corr === 'yes') === Boolean(row.related_event_id)) && (!q || searchable([row.source_dataset,row.hook_event_name,row.tool,row.event_id,row.tool_use_id,row.hook_run_id,row.related_event_id,row.payload,row.anomalies]).includes(q)));
+      pagedTable('hook-table','hooks',rows,'<tr><th>Hook / 状态</th><th>时间与作用域</th><th>精确关联</th><th>详情</th></tr>', row => `
+        <tr><td>${sourceBadge(row.source,'hook')} ${statusBadge(row.status)} ${row.source_dataset ? sourceBadge(row.source_dataset) : ''}<div class="event-title">${esc(row.hook_event_name)}</div><div class="muted">${esc(row.source_event)}</div></td>
+        <td class="ids"><div>${esc(fmtTime(row.wall_start_ns,row.start_ns))} · ${esc(fmtDuration(row.duration_ms))}</div><div>thread <code>${esc(row.thread_id || '-')}</code></div><div>turn <code>${esc(row.turn_id || '-')}</code></div><div>tool <code>${esc(row.tool || '-')}</code></div></td>
+        <td class="ids"><div>tool_use_id <code>${esc(row.tool_use_id || '-')}</code></div><div>target <code>${esc(row.related_event_id || '未关联')}</code></div><div>${esc(row.correlation_kind || '-')} ${row.correlation_confidence != null ? `<span class="badge">${esc(row.correlation_confidence)}</span>` : ''}</div><div class="muted">${esc(row.correlation_evidence || '')}</div></td>
+        <td class="ids"><div>event <code>${esc(row.event_id)}</code></div><div>hook_run <code>${esc(row.hook_run_id || '-')}</code></div>${(row.anomalies || []).map(value => `<span class="badge failed">${esc(value)}</span>`).join('')}<details><summary>已脱敏 Hook payload</summary><pre>${esc(pretty(row.payload))}</pre></details><details><summary>全部 canonical 字段</summary><pre>${esc(pretty({...row,payload:'[shown above]'}))}</pre></details></td></tr>`, renderHooks, 25);
+    }
+
+    function renderRuntime() {
+      const report = reports.runtime || {};
+      byId('runtime-coverage').innerHTML = coverage(report);
+      byId('runtime-cards').innerHTML = cards([
+        {label:'Activation',value:report.total,sub:`完成 ${fmtNumber(report.completed)} / 未完成 ${fmtNumber(report.incomplete)}`},
+        {label:'进程实例',value:report.processes}, {label:'线程',value:report.threads},
+        {label:'唯一函数',value:report.unique_functions}, {label:'调用树根',value:report.roots},
+        {label:'关联到命令',value:report.matched_to_commands},
+      ]);
+      const q = lower(byId('runtime-search').value), process = byId('runtime-process').value, thread = byId('runtime-thread').value, language = byId('runtime-language').value, status = byId('runtime-status').value;
+      const rows = runtimeCalls.filter(row => (!process || row.process_instance_id === process) && (!thread || String(row.tid) === thread) && (!language || row.language === language) && (!status || row.status === status) && (!q || searchable([row.source_dataset,row.operation,row.executed_functions,row.module,row.call_id,row.parent_call_id,row.caller_event_id,row.related_event_id,row.anomalies]).includes(q)));
+      pagedTable('runtime-table','runtime',rows,'<tr><th>调用树</th><th>进程 / 线程</th><th>耗时 / 状态</th><th>命令关联与证据</th></tr>', row => {
+        const fn = (row.executed_functions || [])[0] || {};
+        return `<tr><td><div class="call-name" style="--depth:${Math.max(0,Number(row.depth)||0)}"><span class="badge runtime">depth ${esc(row.depth)}</span><span class="event-title">${esc(fn.path || row.module)}::${esc(fn.name || row.operation)}</span></div><div class="muted">${esc(row.language)} · ${esc(row.backend)} · children ${esc(row.child_count)} ${row.source_dataset ? sourceBadge(row.source_dataset) : ''}</div><details><summary>activation 详情</summary><pre>${esc(pretty(row))}</pre></details></td>
+        <td class="ids"><div>PID ${esc(row.pid ?? '-')} ${row.process_id_verified ? '<span class="badge completed">kernel verified</span>' : ''}</div><div>instance <code>${esc(row.process_instance_id || '-')}</code></div><div>TID <code>${esc(row.tid ?? '-')}</code></div><div>call <code>${esc(row.call_id || '-')}</code></div><div>parent <code>${esc(row.parent_call_id || '-')}</code></div></td>
+        <td class="nowrap">${statusBadge(row.status)}<div>${esc(fmtDuration(row.duration_ms))}</div><div class="muted">${esc(fmtTime(row.wall_start_ns,row.start_ns))}</div>${row.tree_anomaly ? `<span class="badge failed">${esc(row.tree_anomaly)}</span>` : ''}</td>
+        <td class="ids"><div>command <code>${esc(row.related_event_id || '未关联')}</code></div><div>${esc(row.correlation_kind || '-')} ${row.correlation_confidence != null ? `<span class="badge">${esc(row.correlation_confidence)}</span>` : ''}</div><div class="muted">${esc(row.correlation_evidence || '')}</div>${(row.anomalies || []).map(value => `<span class="badge failed">${esc(value)}</span>`).join('')}</td></tr>`;
+      }, renderRuntime);
+    }
+
+    function renderOs() {
+      const report = reports.os || {};
+      byId('os-coverage').innerHTML = coverage(report);
+      byId('os-cards').innerHTML = cards([
+        {label:'系统调用',value:report.total}, {label:'Reads',value:report.reads}, {label:'Writes',value:report.writes},
+        {label:'Network',value:report.network}, {label:'Failed',value:report.failed}, {label:'关联到工具窗口',value:report.correlated},
+      ]);
+      pagedTable('process-table','processes',report.processes || [],'<tr><th>PID / Command</th><th>Calls</th><th>R/W/Net</th><th>Failed</th></tr>', row => `<tr><td><code>${esc(row.pid ?? 'unknown')}</code><div>${esc(row.comm || '-')}</div><div class="muted">PPID ${esc(row.ppid ?? '-')}</div></td><td>${esc(fmtNumber(row.syscalls))}</td><td>${esc(row.reads)}/${esc(row.writes)}/${esc(row.network)}</td><td>${esc(row.failed)}</td></tr>`, renderOs, 25);
+      pagedTable('endpoint-table','endpoints',report.endpoints || [],'<tr><th>Endpoint</th><th>Events</th><th>PIDs</th></tr>', row => `<tr><td><code>${esc(row.endpoint)}</code></td><td>${esc(fmtNumber(row.events))}</td><td>${esc((row.pids || []).join(', '))}</td></tr>`, renderOs, 25);
+      const q = lower(byId('os-search').value), pid = byId('os-pid').value, syscall = byId('os-syscall').value, category = byId('os-category').value, status = byId('os-status').value;
+      const rows = osSyscalls.filter(row => (!pid || String(row.pid) === pid) && (!syscall || row.syscall === syscall) && (!category || row.category === category) && (!status || row.status === status) && (!q || searchable([row.source_dataset,row.event_id,row.comm,row.syscall,row.category,row.access,row.targets,row.endpoint,row.arguments,row.result,row.errno,row.related_event_id,row.anomalies]).includes(q)));
+      pagedTable('os-table','os',rows,'<tr><th>进程 / 调用</th><th>目标 / 参数</th><th>结果</th><th>关联</th></tr>', row => `
+        <tr><td class="ids">${sourceBadge(row.backend,'os')} ${statusBadge(row.status)} ${row.source_dataset ? sourceBadge(row.source_dataset) : ''}<div class="event-title">${esc(row.syscall)}</div><div>PID ${esc(row.pid ?? '-')} / TID ${esc(row.tid ?? '-')} / PPID ${esc(row.ppid ?? '-')}</div><div>${esc(row.comm || '-')} · ${esc(row.category)} / ${esc(row.access)}</div><div class="muted">${esc(fmtTime(row.wall_start_ns,row.start_ns))}</div></td>
+        <td class="ids">${(row.targets || []).map(value => `<div><code>${esc(value)}</code></div>`).join('') || '<span class="muted">无路径</span>'}${row.endpoint != null ? `<div>endpoint <code>${esc(typeof row.endpoint === 'string' ? row.endpoint : pretty(row.endpoint))}</code></div>` : ''}<div>fd ${esc(row.fd ?? '-')} · bytes ${esc(row.bytes ?? '-')}</div><details><summary>脱敏参数与字段</summary><pre>${esc(pretty({arguments:row.arguments,path_scope:row.path_scope,duration_ns:row.duration_ns,pid_evidence:row.pid_evidence,candidates:row.candidate_event_ids,filesystem_events:row.filesystem_event_ids}))}</pre></details></td>
+        <td class="ids"><div>success <code>${esc(row.success)}</code></div><div>result <code>${esc(row.result ?? '-')}</code></div><div>errno <code>${esc(row.errno ?? '-')}</code></div>${(row.anomalies || []).map(value => `<span class="badge failed">${esc(value)}</span>`).join('')}</td>
+        <td class="ids"><div>tool <code>${esc(row.related_event_id || '未关联')}</code></div><div>${esc(row.correlation_kind || '-')} ${row.correlation_confidence != null ? `<span class="badge">${esc(row.correlation_confidence)}</span>` : ''}</div><div class="muted">${esc(row.correlation_evidence || '')}</div></td></tr>`, renderOs);
+    }
+
+    function displayedRelations() {
+      const rows = [], seen = new Set();
+      const add = row => { const key = `${row.source}|${row.target}|${row.type}|${row.evidence}`; if (!seen.has(key)) { seen.add(key); rows.push(row); } };
+      for (const [kind, values] of [['hook',hooks],['runtime',runtimeCalls],['os',osSyscalls]]) {
+        for (const row of values) if (row.related_event_id) add({layer:kind,dataset:row.source_dataset,source:row.event_id,target:row.related_event_id,type:row.correlation_kind || 'CORRELATES_WITH',confidence:row.correlation_confidence,evidence:row.correlation_evidence});
+      }
+      for (const row of runtimeCalls) if (row.tree_parent_event_id || row.caller_event_id) add({layer:'runtime',dataset:row.source_dataset,source:row.tree_parent_event_id || row.caller_event_id,target:row.event_id,type:'CALLS',confidence:1,evidence:row.tree_parent_source || 'runtime.nearest_tracked_ancestor'});
+      return rows;
+    }
+
+    function renderRelations() {
+      const graph = reports.graph || {}, relationRows = displayedRelations();
+      const estimatedTotal = Number(reports.hooks?.correlated || 0) + Number(reports.runtime?.matched_to_commands || 0) + Number(reports.os?.correlated || 0) + Math.max(0, Number(reports.runtime?.total || 0) - Number(reports.runtime?.roots || 0));
+      byId('relation-coverage').innerHTML = `<span class="coverage sampled">全量关联估计 ${fmtNumber(estimatedTotal)} · 当前样本关系 ${fmtNumber(relationRows.length)}</span>`;
+      byId('graph-cards').innerHTML = cards([
+        {label:'图节点',value:graph.node_count}, {label:'图边',value:graph.edge_count},
+        {label:'Hook 图边',value:graph.hook_edge_total}, {label:'当前跨层关系',value:relationRows.length},
+      ]);
+      const q = lower(byId('relation-search').value), type = byId('relation-type').value;
+      const rows = relationRows.filter(row => (!type || row.type === type) && (!q || searchable([row.layer,row.dataset,row.source,row.target,row.type,row.evidence]).includes(q)));
+      pagedTable('relation-table','relations',rows,'<tr><th>层 / 关系</th><th>Source</th><th>Target</th><th>证据</th></tr>', row => `<tr><td>${sourceBadge(row.layer,row.layer)} ${row.dataset ? sourceBadge(row.dataset) : ''}<div class="event-title">${esc(row.type)}</div>${row.confidence != null ? `<span class="badge">confidence ${esc(row.confidence)}</span>` : ''}</td><td><code>${esc(row.source)}</code></td><td><code>${esc(row.target)}</code></td><td>${esc(row.evidence || '-')}</td></tr>`, renderRelations);
+      const edgeReport = {total:graph.hook_edge_total,displayed:graph.hook_edge_displayed,omitted:graph.hook_edge_omitted};
+      byId('hook-edge-coverage').innerHTML = coverage(edgeReport);
+      pagedTable('hook-edge-table','hook-edges',graph.hook_edges || [],'<tr><th>关系</th><th>Source</th><th>Target</th><th>证据 / 属性</th></tr>', edge => `<tr><td><span class="badge hook">${esc(edge.type)}</span> ${edge.confidence != null ? `<span class="badge">${esc(edge.confidence)}</span>` : ''}</td><td><code>${esc(edge.source)}</code></td><td><code>${esc(edge.target)}</code></td><td>${esc(edge.evidence || '')}<details><summary>扩展属性</summary><pre>${esc(pretty(edge))}</pre></details></td></tr>`, renderRelations);
+    }
+
+    renderers.overview = renderOverview;
+    renderers.actions = renderActions;
+    renderers.hooks = renderHooks;
+    renderers.runtime = renderRuntime;
+    renderers.os = renderOs;
+    renderers.relations = renderRelations;
+
+    function activate(tab) {
+      if (!renderers[tab]) tab = 'overview';
+      activeTab = tab;
+      document.querySelectorAll('.tab').forEach(node => node.classList.toggle('active', node.dataset.tab === tab));
+      document.querySelectorAll('.panel').forEach(node => node.classList.toggle('active', node.dataset.panel === tab));
+      history.replaceState(null, '', `#${tab}`);
+      renderers[tab]();
+    }
+
+    function bindFilter(ids, key, renderer) {
+      ids.forEach(id => byId(id).addEventListener('input', () => { resetPage(key); renderer(); }));
+    }
+
+    renderMeta();
+    optionValues('action-type', events.map(row => row.action_type));
+    optionValues('action-status', events.map(row => row.status));
+    optionValues('hook-name', hooks.map(row => row.hook_event_name));
+    optionValues('hook-source', hooks.map(row => row.source));
+    optionValues('runtime-process', runtimeCalls.map(row => row.process_instance_id));
+    optionValues('runtime-thread', runtimeCalls.map(row => row.tid));
+    optionValues('runtime-language', runtimeCalls.map(row => row.language));
+    optionValues('runtime-status', runtimeCalls.map(row => row.status));
+    optionValues('os-pid', osSyscalls.map(row => row.pid));
+    optionValues('os-syscall', osSyscalls.map(row => row.syscall));
+    optionValues('os-category', osSyscalls.map(row => row.category));
+    optionValues('os-status', osSyscalls.map(row => row.status));
+    optionValues('relation-type', displayedRelations().map(row => row.type));
+    bindFilter(['action-search','action-type','action-status'],'actions',renderActions);
+    bindFilter(['hook-search','hook-name','hook-source','hook-correlation'],'hooks',renderHooks);
+    bindFilter(['runtime-search','runtime-process','runtime-thread','runtime-language','runtime-status'],'runtime',renderRuntime);
+    bindFilter(['os-search','os-pid','os-syscall','os-category','os-status'],'os',renderOs);
+    bindFilter(['relation-search','relation-type'],'relations',renderRelations);
+    document.querySelectorAll('.tab').forEach(node => node.addEventListener('click', () => activate(node.dataset.tab)));
+    activate(location.hash.slice(1) || 'overview');
+  </script>
+</body>
+</html>
