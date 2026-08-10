@@ -1,0 +1,250 @@
+slides: 20
+size_inches: 13.333 x 7.500
+
+SLIDE 01 | layout='节标题' | shapes=14 | pictures=1 | title=''
+  TEXT: 申请人
+  TEXT: 陈圣友
+  TEXT: 本科院校
+  TEXT: 中国矿业大学
+  TEXT: 本科专业
+  TEXT: 信息安全
+  TEXT: 申请方向
+  TEXT: 系统安全
+  TEXT: 2026年中国科学技术大学 “网信安全”科学营个人陈述
+
+SLIDE 02 | layout='节标题' | shapes=22 | pictures=1 | title=''
+  TEXT: 目录
+  TEXT: CONTENTS
+  TEXT: 01
+  TEXT: 学习成绩
+  TEXT: 02
+  TEXT: 竞赛获奖
+  TEXT: 03
+  TEXT: 科研经历
+  TEXT: 04
+  TEXT: 未来规划
+
+SLIDE 03 | layout='自定义版式' | shapes=6 | pictures=0 | title=''
+  TEXT: 01
+  TEXT: 学习成绩
+  TEXT: Academic Performance
+
+SLIDE 04 | layout='1_节标题' | shapes=53 | pictures=0 | title=''
+  TEXT: 陈圣友
+  TEXT: 学习成绩
+  TEXT: 竞赛获奖
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 基础信息
+  TEXT: 本科院校：中国矿业大学
+  TEXT: 政治面貌：共青团员
+  TEXT: 专业：信息安全专业
+  TEXT: 英语水平
+  TEXT: 大学英语四级：565
+  TEXT: 大学英语六级：472
+  TEXT: 成绩排名
+  TEXT: 专业排名：2/81
+  TEXT: 均分：90.38
+  TEXT: GPA：4.29/5.0
+  TEXT: 核心课程成绩
+
+SLIDE 05 | layout='自定义版式' | shapes=6 | pictures=0 | title=''
+  TEXT: 02
+  TEXT: 竞赛获奖
+  TEXT: Competitions Awards
+
+SLIDE 06 | layout='1_节标题' | shapes=11 | pictures=0 | title=''
+  TEXT: 学习成绩
+  TEXT: 竞赛获奖
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 面向边缘计算图像检测的动态特征融合轻量化神经网络研究
+  TEXT: 」
+
+SLIDE 07 | layout='自定义版式' | shapes=6 | pictures=0 | title=''
+  TEXT: 03
+  TEXT: 科研经历
+  TEXT: Research Experience
+
+SLIDE 08 | layout='1_节标题' | shapes=31 | pictures=1 | title=''
+  TEXT: 学习成绩
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 竞赛获奖
+  TEXT: Linux下的自研hypervisor框架
+  TEXT: 以 Linux 内核模块形式嵌入现有操作系统，构建 Type-1.5 运行时 Hypervisor，而非开机阶段接管整机的传统裸机 Hypervisor。
+  TEXT: 系统定位
+  TEXT: 硬件虚拟化基础
+  TEXT: 运行架构
+  TEXT: 系统加载后完成日志、内存映射、VMX 环境和控制结构初始化，并基于 Intel VT-x 为每个 CPU 核建立独立虚拟化上下文。
+  TEXT: 监控机制
+  TEXT: 结合 EPT 与 shadow CR3 构造 host/guest 双执行视图，选择性拦截断点、调试异常、页故障及部分控制寄存器事件，并通过统一 VM-exit 分发器完成上下文保存与事件处理。
+  TEXT: 实现效果
+  TEXT: 在保持原有 Linux 正常运行和执行语义的前提下，实现底层执行过程的细粒度监控与控制，兼顾较低运行开销和较强运行时可控性。
+  TEXT: 项目成果
+  TEXT: 在不破坏原有 Linux 执行语义的前提下，实现低开销、细粒度、可控的底层运行时监控，为闭源二进制追踪与漏洞分析提供虚拟化底座。
+
+SLIDE 09 | layout='1_节标题' | shapes=15 | pictures=0 | title=''
+  TEXT: 学习成绩
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 竞赛获奖
+  TEXT: KVM+QEMU
+  TEXT: Xen(Type-1)
+  TEXT: VMware （Type-2）
+  TEXT: KVM+QEMU： 依托 Linux 创建完整 Guest VM，QEMU 负责设备模拟；本系统不创建新虚拟机，而是直接监控原有 Linux。
+  TEXT: Xen Type-1： 开机阶段接管硬件并管理多个虚拟机；本系统在 Linux 启动后动态加载，不负责整机资源管理。
+  TEXT: VMware Type-2： 依赖宿主系统运行完整 Guest VM；本系统以内核模块直接控制 VMX/EPT，面向运行时安全监控。
+  TEXT: 传统架构重点是“运行虚拟机”，本系统重点是“监控现有系统”。
+
+SLIDE 10 | layout='1_节标题' | shapes=23 | pictures=2 | title=''
+  TEXT: 学习成绩
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 竞赛获奖
+  TEXT: 总体架构图
+  TEXT: 开销对比图
+  TEXT: 理论价值：提出面向闭源热补丁“双黑盒”问题的同步影子验证框架。
+  TEXT: 应用价值：通过 syscall、GOT/库函数和 Intel PT 三维追踪，实现补丁前后行为差异定位与安全评估。
+  TEXT: 学术价值：在5个真实CVE上完成验证，相关成果被 IEEE S&P 2026 Poster 接收。
+  TEXT: 科研成果价值
+  TEXT: 科研论文成果
+
+SLIDE 11 | layout='1_节标题' | shapes=17 | pictures=0 | title=''
+  TEXT: 学习成绩
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 竞赛获奖
+  TEXT: 核心原理
+  TEXT: 系统调用追踪
+  TEXT: 系统调用抓取并不是简单地在用户态做日志记录，而是由 Hypervisor 在 VM-exit 阶段接管调试异常，并利用不同 DR6 标志位区分系统调用入口、系统调用返回和进程退出等事件；在入口处保存系统调用号、时间戳和寄存器上下文，并按调用类型主动拷贝关键用户态参数，如文件路径、缓冲区内容和双字符串参数，在返回处再结合返回值输出完整语义记录。这样得到的不只是“调用过某个 syscall”，而是“以什么参数、对什么对象、产生了什么结果”的外部行为证据。
+  TEXT: Intel PT的调用链抓取
+  TEXT: Intel PT 抓取用于补足更底层的真实执行路径。系统并不是全程无差别开启 PT，而是在目标函数命中后，由 Hypervisor 动态设置 target_pid、target_cpu、目标进程 CR3 以及目标函数地址区间，并通过MSR_IA32_RTIT_CR3_MATCH 和 ADDR0_A/ADDR0_B 只对指定进程、指定代码范围开启指令流采集。这样既避免了全局追踪带来的大量噪声，也能在较低开销下获得高精度的分支与控制流信息。考虑到 PIE/ASLR 导致的装载基址
+
+SLIDE 12 | layout='1_节标题' | shapes=26 | pictures=3 | title=''
+  TEXT: 学习成绩
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 竞赛获奖
+  TEXT: 基于动态行为反馈的大语言模型闭源二进制源码恢复系统开发（核心成员）
+  TEXT: 项目内容
+  TEXT: 针对传统反编译源码可读性低、语义缺失和行为还原不足的问题，构建“静态预处理,动态行为抓取,大模型语义重写,伴随执行验证”的闭环源码恢复系统，支持 ELF、SO、KO 及混淆二进制分析。
+  TEXT: 负责工作
+  TEXT: 设计多源动态行为采集与静动态对齐机制，将 syscall、库函数和 PT 轨迹作为大模型语义重写约束，提升整个反编译代码的可读性
+  TEXT: 项目成果
+  TEXT: 第三方测评共完成 36 项测试用例，用例执行率与需求覆盖率均为 100%；ELF、SO、KO 源码可读性分别达到 92.27%、94.03%、96.88%，行为一致性分别达到 95.79%、97.57%、93.59%
+  TEXT: 进程行为抓取与延时图
+  TEXT: 总体架构图
+  TEXT: 反编译码的可读性评估界面
+
+SLIDE 13 | layout='1_节标题' | shapes=26 | pictures=2 | title=''
+  TEXT: 学习成绩
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 竞赛获奖
+  TEXT: 科研论文成果
+  TEXT: 基于硬件辅助虚拟化的运行中二进制程序漏洞风险区域识别
+  TEXT: Hypervisor-Assisted Identification of Vulnerability-Prone Code Regions in Running Binaries
+  TEXT: 总体架构图
+  TEXT: 脆弱性点拟合算法
+  TEXT: 理论价值：将闭源二进制漏洞分析建模为“运行时证据约束下的漏洞行为拟合”问题。
+  TEXT: 应用价值：可定位 UAF、栈溢出和整数溢出等漏洞行为一致的高风险代码区域，并通过 RCG 引导的边界验证收集深层路径证据
+  TEXT: 学术价值：在 Juliet 数据集上三类漏洞的 F1 分别达到 0.9289、0.9092 和 0.8465，并在多个真实 CVE 上完成验证，形成第一作者论文成果。
+  TEXT: 科研成果价值
+
+SLIDE 14 | layout='1_节标题' | shapes=20 | pictures=0 | title=''
+  TEXT: 学习成绩
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 竞赛获奖
+  TEXT: 核心原理
+  TEXT: 语义探针生成与离线部署
+  TEXT: 首先对目标 ELF 进行反汇编与动态符号解析，定位与内存安全相关的关键操作，并划分为 SOURCE、FREE、ARITH、STACK、USE 和 CHECK 六类语义探针。随后在对应指令位置注入单字节 INT3，同时保存原始字节、指令长度和操作数等元数据，为运行时语义采集提供锚点。
+  TEXT: 运行时语义采集
+  TEXT: 目标程序命中 INT3 后产生 #BP 并触发 VM-Exit，Hypervisor 读取 RIP、RSP、RFLAGS、通用寄存器及目标进程上下文，随后恢复原始指令并开启 MTF，使该指令单步执行。第二次 VM-Exit 时采集指令执行后的寄存器、标志位、有效地址和对象生命周期信息，最终形成按时间排列的运行时事件链。
+  TEXT: 漏洞行为拟合与深路径验证
+  TEXT: 系统将采集到的事件与漏洞行为范式库进行匹配，通过静态上下文相似度、动态事件链完整性和漏洞特定语义共同计算置信度，并利用 LCS 容忍编译器噪声。例如，UAF 需要满足 ALLOC → FREE → USE 且访问对象一致。对于普通输入难以触达的高风险区域，系统进一步基于恢复调用图 RCG 生成候选调用链，从当前执行边界向深层目标收集补充证据。
+
+SLIDE 15 | layout='1_节标题' | shapes=7 | pictures=1 | title=''
+  TEXT: 学习成绩
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 竞赛获奖
+
+SLIDE 16 | layout='1_节标题' | shapes=7 | pictures=1 | title=''
+  TEXT: 学习成绩
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 竞赛获奖
+
+SLIDE 17 | layout='1_节标题' | shapes=31 | pictures=4 | title=''
+  TEXT: 学习成绩
+  TEXT: 科研经历
+  TEXT: 未来规划
+  TEXT: 竞赛获奖
+  TEXT: 国家级大学生创新训练计划项目
+  TEXT: 2025.05—至今
+  TEXT: 基于硬件辅助虚拟化的未知软件追踪系统
+  TEXT: 项目名称
+  TEXT: 基于 Intel VT-x/EPT 构建轻量级运行时 Hypervisor，设计 INT3/MTF 语义探针与 Intel PT 协同追踪机制，实现闭源二进制程序的运行时行为采集、关键路径分析与分支探索。
+  TEXT: 核心工作
+  TEXT: 完成系统原型开发；相关成果形成名为一种基于硬件辅助技术的未知软件代码覆盖率提升方法的国家发明专利 1 项（第二发明人）。
+  TEXT: 项目成果
+  TEXT: 科研项目
+  TEXT: 整体架构
+  TEXT: 系统调用分析日志
+  TEXT: 函数覆盖率可视化界面
+
+SLIDE 18 | layout='自定义版式' | shapes=6 | pictures=0 | title=''
+  TEXT: 04
+  TEXT: 未来规划
+  TEXT: Future Planning
+
+SLIDE 19 | layout='1_节标题' | shapes=27 | pictures=0 | title=''
+  TEXT: 学习成绩
+  TEXT: 未来规划
+  TEXT: 科研竞赛
+  TEXT: 综合发展
+  TEXT: 智能系统与软件安全研究规划
+  TEXT: 融合人工智能与硬件辅助分析，探索可信、可验证的智能软件安全方法
+  TEXT: 一、理论基础深耕
+  TEXT: 系统深化操作系统、计算机体系结构、程序分析、机器学习与软件安全等基础理论，重点掌握二进制分析、漏洞检测及智能系统安全相关方法。
+  TEXT: 二、人工智能赋能
+  TEXT: 在现有硬件辅助运行时分析基础上，引入大语言模型，研究漏洞行为模式自动提取、可疑代码区域优先级评估及探针自适应部署机制，提升方法在的泛化能力。
+  TEXT: 三、产学研协同
+  TEXT: 面向企业闭源软件审计、漏洞排查和供应链安全需求，开展真实场景验证与联合攻关，推动研究成果向可部署的安全分析工具转化。
+  TEXT: 四、目标成果
+  TEXT: 面向真实闭源软件和公开漏洞样本，通过原型系统实现与实验验证，逐步形成具有可复现性、工程可行性和产业应用价值的论文、专利及软件成果。
+
+SLIDE 20 | layout='1_内容与标题' | shapes=17 | pictures=1 | title=''
+  TEXT: 敬请老师批评指正
+  TEXT: 申请人
+  TEXT: 陈圣友
+  TEXT: 本科院校
+  TEXT: 中国矿业大学
+  TEXT: 本科专业
+  TEXT: 信息安全
+  TEXT: 申请方向
+  TEXT: 系统安全
+
+TOP FONTS:
+  OPPOSans R: 244
+  OPPOSans B: 96
+  OPPOSans H: 45
+TOP FONT SIZES:
+  14.0 pt: 137
+  16.0 pt: 101
+  24.0 pt: 78
+  20.0 pt: 46
+  32.0 pt: 7
+  66.0 pt: 7
+  40.0 pt: 6
+  44.0 pt: 4
+  96.0 pt: 4
+  18.0 pt: 3
+  28.0 pt: 2
+  72.0 pt: 1
+TOP TEXT COLORS:
+  000000: 9
+  4B5563: 8
+TOP FILLS:

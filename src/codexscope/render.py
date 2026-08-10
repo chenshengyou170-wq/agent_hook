@@ -16,6 +16,225 @@ _MAX_HOOK_ROWS = 5_000
 _MAX_RUNTIME_ROWS = 20_000
 _MAX_OS_SYSCALL_ROWS = 5_000
 _MAX_HOOK_EDGE_ROWS = 10_000
+_TOKEN_USAGE_FIELDS = (
+    "cached_input_tokens",
+    "input_tokens",
+    "output_tokens",
+    "reasoning_output_tokens",
+    "total_tokens",
+)
+
+
+def _token_breakdown(value: object) -> dict[str, int] | None:
+    if not isinstance(value, dict):
+        return None
+    result: dict[str, int] = {}
+    for key in _TOKEN_USAGE_FIELDS:
+        count = value.get(key)
+        if type(count) is not int or count < 0:
+            return None
+        result[key] = count
+    return result
+
+
+def _token_usage_event(action: dict[str, Any]) -> dict[str, Any] | None:
+    """Extract only numeric, display-safe usage fields from a canonical event."""
+
+    payload = _mapping(action.get("payload"))
+    usage = _mapping(payload.get("token_usage"))
+    last = _token_breakdown(usage.get("last"))
+    total = _token_breakdown(usage.get("total"))
+    if last is None or total is None:
+        return None
+    context_window = usage.get("model_context_window")
+    if type(context_window) is not int or context_window < 0:
+        context_window = None
+    return {
+        "event_id": _text(action.get("event_id") or action.get("action_id"), 1_024),
+        "seq": action.get("seq"),
+        "thread_id": _text(action.get("thread_id"), 512),
+        "turn_id": _text(action.get("turn_id"), 512),
+        "start_ns": action.get("timestamp_start_ns", action.get("start_mono_ns")),
+        "wall_start_ns": action.get("wall_time_start_ns"),
+        "model_context_window": context_window,
+        "last": last,
+        "total": total,
+    }
+
+
+def _display_live_token_data(
+    value: object,
+    full_reconciliation: object | None = None,
+) -> dict[str, Any]:
+    """Copy the bounded live estimator history without arbitrary protocol payloads."""
+
+    live = _mapping(value)
+    full = _mapping(full_reconciliation)
+    reconciliation = (
+        full
+        if isinstance(full.get("history"), list)
+        else _mapping(live.get("token_reconciliation"))
+    )
+    summary = _mapping(reconciliation.get("summary"))
+    summary_keys = {
+        "count",
+        "retained_count",
+        "output_error_sample_count",
+        "p90_coverage_sample_count",
+        "output_p50_mae_tokens",
+        "output_p90_mae_tokens",
+        "output_p50_mape_pct",
+        "output_p50_mean_bias_tokens",
+        "p90_coverage_pct",
+    }
+    history_keys = {
+        "slice_index",
+        "turn_id",
+        "model",
+        "completed_at",
+        "active_elapsed_seconds",
+        "observed_output_tokens",
+        "observed_output_text_tokens",
+        "observed_output_tool_argument_tokens",
+        "observed_output_tool_argument_item_count",
+        "observed_output_tool_argument_delta_count",
+        "observed_output_source",
+        "estimated_output_tokens_p50",
+        "estimated_output_tokens_p90",
+        "output_error_tokens_p50",
+        "output_error_tokens_p90",
+        "output_error_pct_p50",
+        "output_error_pct_p90",
+        "p90_interval_covered_official",
+        "estimated_input_tokens_p50",
+        "estimated_input_tokens_p90",
+        "input_error_tokens_p50",
+        "input_error_tokens_p90",
+        "input_error_pct_p50",
+        "input_error_pct_p90",
+        "preflight_input_tokens",
+        "preflight_input_residual_tokens",
+        "input_estimate_source",
+        "input_request_tokenizer_source",
+        "input_request_component_tokens",
+        "input_request_context_complete",
+        "tool_context_tokens_estimated",
+        "official_input_tokens",
+        "official_output_tokens",
+        "official_reasoning_output_tokens",
+        "official_total_tokens",
+        "hidden_or_framing_residual_tokens",
+    }
+    trend_keys = {
+        "recorded_at",
+        "turn_id",
+        "slice_index",
+        "activity",
+        "quality",
+        "session_tokens_lower_bound",
+        "session_tokens_likely_p50",
+        "session_tokens_likely_p90",
+        "exact_total_tokens",
+        "baseline_exact_total_tokens",
+        "token_update_count",
+    }
+
+    def selected_rows(
+        raw: object,
+        keys: set[str],
+        limit: int | None,
+    ) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        if not isinstance(raw, list):
+            return rows
+        selected = raw if limit is None else raw[-limit:]
+        for item in selected:
+            if isinstance(item, dict):
+                rows.append({key: item.get(key) for key in keys if key in item})
+        return rows
+
+    history = selected_rows(
+        reconciliation.get("history"),
+        history_keys,
+        None if reconciliation is full else 512,
+    )
+    if not history:
+        inflight = _mapping(live.get("inflight_token_estimate"))
+        last_reconciliation = inflight.get("last_reconciliation")
+        if isinstance(last_reconciliation, dict):
+            history = selected_rows([last_reconciliation], history_keys, 1)
+        if "count" not in summary and inflight.get("reconciliation_count") is not None:
+            summary = {**summary, "count": inflight.get("reconciliation_count")}
+
+    for row in history:
+        official = row.get("official_output_tokens")
+        p50 = row.get("estimated_output_tokens_p50")
+        p90 = row.get("estimated_output_tokens_p90")
+        observed = row.get("observed_output_tokens")
+        if type(official) is int and type(p50) is int:
+            row.setdefault("output_error_tokens_p50", p50 - official)
+            if official > 0:
+                row.setdefault(
+                    "output_error_pct_p50",
+                    round(100.0 * (p50 - official) / official, 2),
+                )
+        if type(official) is int and type(p90) is int:
+            row.setdefault("output_error_tokens_p90", p90 - official)
+            if official > 0:
+                row.setdefault(
+                    "output_error_pct_p90",
+                    round(100.0 * (p90 - official) / official, 2),
+                )
+        if type(official) is int and type(p90) is int and type(observed) is int:
+            row.setdefault(
+                "p90_interval_covered_official",
+                observed <= official <= p90,
+            )
+
+    def numeric_values(key: str) -> list[float]:
+        return [
+            float(row[key])
+            for row in history
+            if isinstance(row.get(key), (int, float))
+            and not isinstance(row.get(key), bool)
+        ]
+
+    p50_errors = numeric_values("output_error_tokens_p50")
+    p90_errors = numeric_values("output_error_tokens_p90")
+    p50_percent_errors = numeric_values("output_error_pct_p50")
+    covered = [
+        row["p90_interval_covered_official"]
+        for row in history
+        if isinstance(row.get("p90_interval_covered_official"), bool)
+    ]
+
+    def mean(values: list[float], *, absolute: bool = False) -> float | None:
+        if absolute:
+            values = [abs(value) for value in values]
+        return None if not values else round(sum(values) / len(values), 2)
+
+    summary = {
+        "retained_count": len(history),
+        "output_error_sample_count": len(p50_errors),
+        "p90_coverage_sample_count": len(covered),
+        "output_p50_mae_tokens": mean(p50_errors, absolute=True),
+        "output_p90_mae_tokens": mean(p90_errors, absolute=True),
+        "output_p50_mape_pct": mean(p50_percent_errors, absolute=True),
+        "output_p50_mean_bias_tokens": mean(p50_errors),
+        "p90_coverage_pct": (
+            None if not covered else round(100.0 * sum(covered) / len(covered), 2)
+        ),
+        **summary,
+    }
+
+    return {
+        "updated_at": _text(live.get("updated_at"), 160),
+        "reconciliation": {
+            "summary": {key: summary.get(key) for key in summary_keys if key in summary},
+            "history": history,
+        },
+        "trend": selected_rows(live.get("token_trend"), trend_keys, 3_600),
+    }
 
 
 def _text(value: object, limit: int = _MAX_DISPLAY_TEXT) -> str:
@@ -614,6 +833,10 @@ def render_timeline(run_dir: Path, actions: list[dict[str, Any]] | None = None) 
     summary = _load_optional_json(layout.root / "summary.json")
     normalization = _load_optional_json(layout.root / "normalization_summary.json")
     graph = _load_optional_json(layout.graph)
+    live_token_data = _display_live_token_data(
+        _load_optional_json(layout.root / "live_status.json"),
+        _load_optional_json(layout.root / "token_reconciliation_history.json"),
+    )
     function_transport = _load_optional_json(layout.function_trace_summary)
     file_audit_transport = _load_optional_json(layout.file_audit_summary)
     os_audit_transport = _load_optional_json(layout.os_audit_summary)
@@ -632,6 +855,12 @@ def render_timeline(run_dir: Path, actions: list[dict[str, Any]] | None = None) 
         action
         for action in actions
         if (action.get("action_type") or action.get("kind")) == "os_syscall"
+    ]
+    token_usage_events = [
+        event
+        for action in actions
+        if (action.get("action_type") or action.get("kind")) == "token_usage"
+        if (event := _token_usage_event(action)) is not None
     ]
     all_action_events = [
         _display_event(action)
@@ -719,7 +948,7 @@ def render_timeline(run_dir: Path, actions: list[dict[str, Any]] | None = None) 
     )
 
     report_data = {
-        "schema_version": "codexscope.unified-report.v1",
+        "schema_version": "codexscope.unified-report.v2",
         "showcase": _showcase_data(manifest.get("showcase")),
         "manifest": {
             "run_id": manifest.get("run_id"),
@@ -742,6 +971,9 @@ def render_timeline(run_dir: Path, actions: list[dict[str, Any]] | None = None) 
         "hooks": hooks,
         "runtime_calls": runtime_calls,
         "os_syscalls": os_syscalls,
+        "token_usage_events": token_usage_events,
+        "token_reconciliation": live_token_data["reconciliation"],
+        "token_trend": live_token_data["trend"],
         "summary": summary,
         "normalization": normalization,
         "reports": {
@@ -749,6 +981,26 @@ def render_timeline(run_dir: Path, actions: list[dict[str, Any]] | None = None) 
             "hooks": hook_report,
             "runtime": runtime_report,
             "os": os_report,
+            "tokens": {
+                "total": len(token_usage_events),
+                "displayed": len(token_usage_events),
+                "omitted": 0,
+                "threads": len(
+                    {
+                        str(row.get("thread_id"))
+                        for row in token_usage_events
+                        if row.get("thread_id")
+                    }
+                ),
+                "turns": len(
+                    {
+                        str(row.get("turn_id"))
+                        for row in token_usage_events
+                        if row.get("turn_id")
+                    }
+                ),
+                "live_history_updated_at": live_token_data.get("updated_at"),
+            },
             "graph": _graph_report(
                 graph,
                 {

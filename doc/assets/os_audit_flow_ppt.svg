@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">CodexScope system-call audit flow</title>
+  <desc id="desc">CodexScope uses strace to follow the Codex app-server process tree, classifies process, file, and network system calls, normalizes them, and presents them in the terminal, timeline, and HTML report.</desc>
+
+  <defs>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#031a3a"/>
+      <stop offset="1" stop-color="#0b2e62"/>
+    </linearGradient>
+    <linearGradient id="blueA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1163a5"/>
+      <stop offset="1" stop-color="#2f83c8"/>
+    </linearGradient>
+    <linearGradient id="blueB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2e72ad"/>
+      <stop offset="1" stop-color="#66a6d5"/>
+    </linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ee4825"/>
+      <stop offset="1" stop-color="#ff7541"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07998f"/>
+      <stop offset="1" stop-color="#14beaf"/>
+    </linearGradient>
+    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5c22d7"/>
+      <stop offset="1" stop-color="#8438ed"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#078d52"/>
+      <stop offset="1" stop-color="#18b96d"/>
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-20%" width="130%" height="150%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#0a224b" flood-opacity="0.16"/>
+    </filter>
+    <marker id="arrow" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L11,5.5 L0,11 Z" fill="#102b61"/>
+    </marker>
+    <style>
+      .sans { font-family: "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+      .mono { font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; }
+      .flow { fill: none; stroke: #102b61; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+      .head { fill: #fff; font-size: 30px; font-weight: 700; }
+      .sub { fill: #eef6ff; font-size: 19px; font-weight: 500; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="900" fill="#f8fafc"/>
+
+  <!-- Connectors are drawn first so that boxes remain visually clean. -->
+  <path class="flow" d="M800 94 V118" marker-end="url(#arrow)"/>
+  <path class="flow" d="M800 194 V218 H278 V247" marker-end="url(#arrow)"/>
+  <path class="flow" d="M800 218 V247" marker-end="url(#arrow)"/>
+  <path class="flow" d="M800 218 H1322 V247" marker-end="url(#arrow)"/>
+
+  <path class="flow" d="M278 370 V397 H800"/>
+  <path class="flow" d="M800 370 V417" marker-end="url(#arrow)"/>
+  <path class="flow" d="M1322 370 V397 H800"/>
+  <path class="flow" d="M800 490 V518" marker-end="url(#arrow)"/>
+  <path class="flow" d="M800 588 V616" marker-end="url(#arrow)"/>
+
+  <path class="flow" d="M800 741 V766 H290 V786" marker-end="url(#arrow)"/>
+  <path class="flow" d="M800 766 V786" marker-end="url(#arrow)"/>
+  <path class="flow" d="M800 766 H1310 V786" marker-end="url(#arrow)"/>
+
+  <!-- Entry command -->
+  <g filter="url(#shadow)">
+    <rect x="455" y="24" width="690" height="70" rx="18" fill="url(#navy)" stroke="#06152d" stroke-width="2"/>
+  </g>
+  <path d="M495 47 l14 12 -14 12" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M516 72 h19" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+  <text x="552" y="68" class="mono" fill="#fff" font-size="27" font-weight="700">codexscope monitor --os-audit strace</text>
+
+  <!-- strace process-tree wrapper -->
+  <g filter="url(#shadow)">
+    <rect x="400" y="120" width="800" height="74" rx="17" fill="url(#navy)" stroke="#153e78" stroke-width="2"/>
+  </g>
+  <circle cx="453" cy="157" r="17" fill="none" stroke="#68c9ff" stroke-width="3"/>
+  <circle cx="453" cy="157" r="5" fill="#68c9ff"/>
+  <path d="M470 157 h28 M487 157 v-12 M487 157 v12" fill="none" stroke="#68c9ff" stroke-width="3" stroke-linecap="round"/>
+  <text x="526" y="151" class="sans" fill="#fff" font-size="27" font-weight="700">strace -f 跟踪 app-server 后代进程树</text>
+  <text x="526" y="179" class="mono" fill="#bdd8f8" font-size="17">timestamp · PID/TID · syscall · result · duration</text>
+
+  <!-- Three syscall families -->
+  <g filter="url(#shadow)">
+    <rect x="38" y="250" width="480" height="120" rx="17" fill="url(#blueA)" stroke="#0d5594" stroke-width="2"/>
+  </g>
+  <g transform="translate(84 283)" fill="none" stroke="#fff" stroke-width="3">
+    <circle cx="28" cy="16" r="10"/>
+    <circle cx="10" cy="51" r="8"/>
+    <circle cx="46" cy="51" r="8"/>
+    <path d="M28 26 V35 M28 35 H10 V43 M28 35 H46 V43"/>
+  </g>
+  <text x="162" y="300" class="sans head">进程调用</text>
+  <text x="162" y="337" class="mono sub">fork · clone · execve</text>
+
+  <g filter="url(#shadow)">
+    <rect x="560" y="250" width="480" height="120" rx="17" fill="url(#blueB)" stroke="#27699f" stroke-width="2"/>
+  </g>
+  <g transform="translate(610 276)" fill="none" stroke="#fff" stroke-width="3">
+    <path d="M8 0 H45 L62 17 V66 H8 Z"/>
+    <path d="M45 0 V18 H62 M19 34 H51 M19 47 H51"/>
+  </g>
+  <text x="694" y="300" class="sans head">文件调用</text>
+  <text x="694" y="337" class="mono sub">open · read · write</text>
+
+  <g filter="url(#shadow)">
+    <rect x="1082" y="250" width="480" height="120" rx="17" fill="url(#orange)" stroke="#d9401f" stroke-width="2"/>
+  </g>
+  <g transform="translate(1128 279)" fill="none" stroke="#fff" stroke-width="3">
+    <circle cx="32" cy="32" r="30"/>
+    <path d="M2 32 H62 M32 2 C45 14 45 50 32 62 M32 2 C19 14 19 50 32 62"/>
+  </g>
+  <text x="1210" y="300" class="sans head">网络调用</text>
+  <text x="1210" y="337" class="mono sub">connect · send · recv</text>
+
+  <!-- Collector and reducers -->
+  <g filter="url(#shadow)">
+    <rect x="430" y="420" width="740" height="70" rx="16" fill="url(#teal)" stroke="#07877f" stroke-width="2"/>
+  </g>
+  <text x="800" y="462" text-anchor="middle" class="mono" fill="#fff" font-size="29" font-weight="700">StraceAuditCollector</text>
+  <text x="1128" y="462" text-anchor="end" class="mono" fill="#d8fffb" font-size="16">raw/os_audit.jsonl</text>
+
+  <g filter="url(#shadow)">
+    <rect x="475" y="520" width="650" height="68" rx="14" fill="url(#purple)" stroke="#5720c8" stroke-width="2"/>
+  </g>
+  <text x="800" y="562" text-anchor="middle" class="sans" fill="#fff" font-size="27" font-weight="700">解析 · 脱敏 · 分类 · 归一化</text>
+
+  <g filter="url(#shadow)">
+    <rect x="440" y="618" width="720" height="123" rx="17" fill="url(#green)" stroke="#087c49" stroke-width="2"/>
+  </g>
+  <text x="800" y="660" text-anchor="middle" class="sans" fill="#fff" font-size="29" font-weight="700">统一系统调用事件</text>
+  <rect x="486" y="681" width="628" height="39" rx="9" fill="#f7fffb" stroke="#b8ead1" stroke-width="1.5"/>
+  <text x="800" y="707" text-anchor="middle" class="mono" fill="#134d37" font-size="16">time | PID/TID | syscall | access | target | result</text>
+
+  <!-- Presentation outputs -->
+  <g filter="url(#shadow)">
+    <rect x="80" y="788" width="420" height="80" rx="14" fill="#fff" stroke="#2476ca" stroke-width="2.5"/>
+  </g>
+  <path d="M116 815 l11 10 -11 10 M134 837 h18" fill="none" stroke="#2678c9" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="178" y="823" class="sans" fill="#102b61" font-size="24" font-weight="700">终端筛选展示</text>
+  <text x="178" y="850" class="mono" fill="#50709b" font-size="15">tail -F | jq --unbuffered</text>
+
+  <g filter="url(#shadow)">
+    <rect x="590" y="788" width="420" height="80" rx="14" fill="#fff" stroke="#2476ca" stroke-width="2.5"/>
+  </g>
+  <circle cx="632" cy="828" r="21" fill="none" stroke="#2678c9" stroke-width="3"/>
+  <path d="M632 816 V829 L643 836" fill="none" stroke="#2678c9" stroke-width="3" stroke-linecap="round"/>
+  <text x="675" y="823" class="sans" fill="#102b61" font-size="24" font-weight="700">统一时间线</text>
+  <text x="675" y="850" class="mono" fill="#50709b" font-size="15">events.jsonl</text>
+
+  <g filter="url(#shadow)">
+    <rect x="1100" y="788" width="420" height="80" rx="14" fill="#fff" stroke="#2476ca" stroke-width="2.5"/>
+  </g>
+  <path d="M1138 807 H1173 L1188 822 V851 H1138 Z M1173 807 V823 H1188" fill="none" stroke="#2678c9" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M1149 834 H1177 M1149 844 H1171" stroke="#2678c9" stroke-width="3" stroke-linecap="round"/>
+  <text x="1212" y="823" class="sans" fill="#102b61" font-size="24" font-weight="700">HTML 报告</text>
+  <text x="1212" y="850" class="mono" fill="#50709b" font-size="15">timeline.html</text>
+</svg>

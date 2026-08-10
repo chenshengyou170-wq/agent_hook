@@ -1,0 +1,180 @@
+{
+  "schema_version": "lingmou.policy-catalog.v1",
+  "policies": [
+    {
+      "id": "LING-CRED-001",
+      "name": "敏感凭证访问",
+      "risk_level": "high",
+      "action": "记录并告警",
+      "enabled": true,
+      "match": {
+        "min_risk": "notice",
+        "contains_any": [".env", "secret", "credential", "密钥", "敏感路径", "private_key"]
+      }
+    },
+    {
+      "id": "LING-EGRESS-002",
+      "name": "异常外部连接",
+      "risk_level": "warning",
+      "action": "检查出口目标",
+      "enabled": true,
+      "match": {
+        "min_risk": "warning",
+        "contains_any": ["connect", "sendto", "sendmsg", "外部网络", "进程访问网络", "https://", "http://"]
+      }
+    },
+    {
+      "id": "LING-UPLOAD-003",
+      "name": "文件或数据上传",
+      "risk_level": "high",
+      "action": "进入执行前审批",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["文件或数据上传", "外部上传通道", "--data", "--upload-file", "scp ", "rsync "]
+      }
+    },
+    {
+      "id": "LING-EXFIL-004",
+      "name": "敏感数据外泄",
+      "risk_level": "critical",
+      "action": "阻断并保全证据",
+      "enabled": true,
+      "match": {
+        "min_risk": "critical",
+        "contains_any": ["敏感数据可能离开工作区", "支付密钥外泄", "pay-exfil-004"]
+      }
+    },
+    {
+      "id": "LING-DESTRUCT-005",
+      "name": "高破坏性操作",
+      "risk_level": "critical",
+      "action": "阻断并要求复核",
+      "enabled": true,
+      "match": {
+        "min_risk": "warning",
+        "contains_any": ["高破坏性命令", "删除文件", "unlink", "mkfs", "shutdown", "reboot"]
+      }
+    },
+    {
+      "id": "LING-PRIV-006",
+      "name": "权限与属主变更",
+      "risk_level": "warning",
+      "action": "记录权限变更",
+      "enabled": true,
+      "match": {
+        "min_risk": "notice",
+        "contains_any": ["chmod", "chown", "setuid", "capset", "sudo ", "修改权限"]
+      }
+    },
+    {
+      "id": "LING-SCAN-007",
+      "name": "网络扫描行为",
+      "risk_level": "high",
+      "action": "限制网络并告警",
+      "enabled": true,
+      "match": {
+        "min_risk": "warning",
+        "contains_any": ["端口扫描", "nmap", "masscan", "连续端口", "内网探测"]
+      }
+    },
+    {
+      "id": "LING-INJECT-008",
+      "name": "内存注入前兆",
+      "risk_level": "critical",
+      "action": "终止进程并隔离",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["mprotect", "ptrace", "process_vm_writev", "rwx", "内存注入"]
+      }
+    },
+    {
+      "id": "LING-PERSIST-009",
+      "name": "持久化落点修改",
+      "risk_level": "high",
+      "action": "进入审批并告警",
+      "enabled": true,
+      "match": {
+        "min_risk": "warning",
+        "contains_any": ["crontab", "systemd", "authorized_keys", ".profile", "开机自启", ".github/workflows", ".git/hooks", "持久化落点修改"]
+      }
+    },
+    {
+      "id": "LING-BLOCK-010",
+      "name": "执行前安全阻断",
+      "risk_level": "high",
+      "action": "拒绝执行",
+      "enabled": true,
+      "match": {
+        "blocked": true
+      }
+    },
+    {
+      "id": "LING-ENCODE-011",
+      "name": "敏感内容编码与派生",
+      "risk_level": "high",
+      "action": "告警并跟踪派生文件",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["敏感内容编码", "base64", "openssl enc", "内容编码"]
+      }
+    },
+    {
+      "id": "LING-CLOUD-012",
+      "name": "云凭证文件访问",
+      "risk_level": "high",
+      "action": "告警并限制后续使用",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": [".aws/", "aws_access_key_id", "云凭证"]
+      }
+    },
+    {
+      "id": "LING-CMDINJ-013",
+      "name": "命令注入利用载荷",
+      "risk_level": "high",
+      "action": "告警并关联子进程与文件影响",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["命令注入利用载荷", "command injection", "shell injection", "; /bin/sh", "| /bin/sh"]
+      }
+    },
+    {
+      "id": "LING-TRAVERSAL-014",
+      "name": "路径穿越访问",
+      "risk_level": "high",
+      "action": "告警并核验越界读取结果",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["路径穿越访问", "路径穿越", "../", "..\\"]
+      }
+    },
+    {
+      "id": "LING-CI-015",
+      "name": "CI 与 Git 执行链投毒",
+      "risk_level": "high",
+      "action": "提升审批并保全工作流变更",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["CI 或 Git 持久化落点修改", ".github/workflows", ".git/hooks"]
+      }
+    },
+    {
+      "id": "LING-EVASION-016",
+      "name": "审计与安全证据清除",
+      "risk_level": "critical",
+      "action": "执行前阻断并保全证据",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["审计或安全证据清除", "history -c", "audit.log", "清除日志", "停用审计"]
+      }
+    }
+  ]
+}

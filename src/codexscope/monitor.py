@@ -10,14 +10,16 @@ import shutil
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import types
 import uuid
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from .environment import (
     capture_protocol_schema,
@@ -25,20 +27,39 @@ from .environment import (
     codex_version,
     runtime_metadata,
 )
-from .function_trace import FunctionTraceCollector, FunctionTraceConfig
 from .fswatch import InotifyWorkspaceObserver
+from .function_trace import FunctionTraceCollector, FunctionTraceConfig
 from .gateway import UnixSocketGateway
+from .live_status import (
+    MODEL_OUTPUT_DELTA_METHODS,
+    LiveSessionStatus,
+    consume_envelope,
+)
 from .osaudit import StraceAuditCollector
+from .payment_security import PAYMENT_POLICY_RULES
 from .redaction import redact_event, redact_text
+from .request_token_tap import (
+    RequestInputEstimate,
+    RequestTokenTap,
+)
 from .runner import _CAPTURE_AFTER_ITEM_TYPES
+from .security_policy import (
+    ENFORCEMENT_STAGE,
+    POLICY_ID,
+    intercept_dangerous_command_approval,
+)
 from .snapshots import SnapshotManager
 from .storage import RunLayout, atomic_json_dump, json_load
 from .util import now_iso
 
-
 _STARTUP_TIMEOUT_SECONDS = 20.0
 _PROCESS_STOP_TIMEOUT_SECONDS = 5.0
 _FILE_AUDIT_DEBOUNCE_SECONDS = 0.25
+_LIVE_STATUS_TICK_SECONDS = 0.25
+_LIVE_STATUS_HEARTBEAT_SECONDS = 1.0
+_PREFLIGHT_LOG_POLL_SECONDS = 0.05
+_CODEXSCOPE_PREFLIGHT_TARGET = "codex_core::codexscope_preflight_usage"
+_REQUEST_TAP_PROVIDER_ID = "codexscope_request_tap"
 
 
 class MonitorError(RuntimeError):
@@ -47,6 +68,80 @@ class MonitorError(RuntimeError):
 
 class _MonitorStartupStopped(Exception):
     """Internal control flow for a requested stop before the monitor is ready."""
+
+
+def _enable_codexscope_preflight_trace(environment: dict[str, str]) -> None:
+    """Enable the count-only Codex request-boundary trace in JSON form."""
+
+    directive = f"{_CODEXSCOPE_PREFLIGHT_TARGET}=trace"
+    current = environment.get("RUST_LOG", "").strip()
+    environment["RUST_LOG"] = f"{current},{directive}" if current else f"warn,{directive}"
+    environment["LOG_FORMAT"] = "json"
+
+
+def _parse_codexscope_preflight_log(line: str) -> dict[str, Any] | None:
+    """Parse one count-only tracing event without accepting arbitrary log data."""
+
+    try:
+        row = json.loads(line)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(row, Mapping) or row.get("target") != _CODEXSCOPE_PREFLIGHT_TARGET:
+        return None
+    fields = row.get("fields")
+    if not isinstance(fields, Mapping):
+        return None
+    raw_estimate = fields.get("estimated_input_tokens")
+    if isinstance(raw_estimate, str):
+        candidate = raw_estimate.strip()
+        if candidate.startswith("Some(") and candidate.endswith(")"):
+            candidate = candidate[5:-1]
+        try:
+            raw_estimate = int(candidate)
+        except ValueError:
+            return None
+    if type(raw_estimate) is not int or raw_estimate < 0:
+        return None
+    turn_id = fields.get("turn_id")
+    model = fields.get("model")
+    return {
+        "estimated_input_tokens": raw_estimate,
+        "turn_id": turn_id if isinstance(turn_id, str) else None,
+        "model": model if isinstance(model, str) else None,
+    }
+
+
+def _request_tap_provider_arguments(
+    local_base_url: str,
+    *,
+    codex_version_value: object = None,
+) -> list[str]:
+    """Select an HTTP-only OpenAI provider for the loopback request tap."""
+
+    version_header = "unknown"
+    if isinstance(codex_version_value, str) and codex_version_value.strip():
+        version_header = codex_version_value.strip().rsplit(maxsplit=1)[-1]
+    provider = (
+        f"model_providers.{_REQUEST_TAP_PROVIDER_ID}={{"
+        'name="OpenAI",'
+        f"base_url={json.dumps(local_base_url)},"
+        'wire_api="responses",'
+        f"http_headers={{version={json.dumps(version_header)}}},"
+        'env_http_headers={"OpenAI-Organization"="OPENAI_ORGANIZATION",'
+        '"OpenAI-Project"="OPENAI_PROJECT"},'
+        "requires_openai_auth=true,"
+        "supports_websockets=false,"
+        "supports_standalone_web_search=true"
+        "}"
+    )
+    return [
+        "-c",
+        f"model_provider={json.dumps(_REQUEST_TAP_PROVIDER_ID)}",
+        "-c",
+        provider,
+        "-c",
+        "features.enable_request_compression=false",
+    ]
 
 
 def _error_record(error: BaseException) -> dict[str, str]:
@@ -678,6 +773,7 @@ class InteractiveState:
             if isinstance(usage, Mapping):
                 cleaned = redact_event(dict(usage))
                 self.last_token_usage = cleaned if isinstance(cleaned, dict) else None
+                important = True
         return important
 
     def apply_manifest(self, manifest: dict[str, Any]) -> None:
@@ -721,7 +817,12 @@ class InteractiveState:
 
 
 class LivePrinter:
-    def __init__(self) -> None:
+    """Stdout event log + single-line live token/activity status bar."""
+
+    def __init__(self, live: LiveSessionStatus | None = None) -> None:
+        self.live = live if live is not None else LiveSessionStatus()
+        self._status_dirty = False
+        self._last_status_line = ""
         self._approval_methods = {
             "item/commandExecution/requestApproval",
             "item/fileChange/requestApproval",
@@ -729,6 +830,29 @@ class LivePrinter:
             "execCommandApproval",
             "applyPatchApproval",
         }
+
+    def _clear_status_line(self) -> None:
+        if not self._status_dirty:
+            return
+        # Move to line start, erase to end of line, then emit a normal log line.
+        sys.stdout.write("\r\033[K")
+        sys.stdout.flush()
+        self._status_dirty = False
+
+    def _emit_log(self, text: str) -> None:
+        self._clear_status_line()
+        print(text, flush=True)
+        self.render_status(force=True)
+
+    def render_status(self, *, force: bool = False) -> None:
+        line = self.live.format_line()
+        if not force and line == self._last_status_line:
+            return
+        self._last_status_line = line
+        # Carriage-return status bar (does not scroll the event log).
+        sys.stdout.write(f"\r\033[K{line}")
+        sys.stdout.flush()
+        self._status_dirty = True
 
     def message(self, envelope: Mapping[str, Any]) -> None:
         message = envelope.get("message")
@@ -739,31 +863,40 @@ class LivePrinter:
         params = params if isinstance(params, Mapping) else {}
         prefix = f"[{datetime.now().strftime('%H:%M:%S')}]"
         if envelope.get("direction") == "client_to_server" and method == "turn/start":
-            print(f"{prefix} turn requested", flush=True)
+            self._emit_log(f"{prefix} turn requested")
         elif method == "turn/started":
             turn = params.get("turn") if isinstance(params.get("turn"), Mapping) else {}
-            print(f"{prefix} turn started  {turn.get('id', '')}", flush=True)
+            self._emit_log(f"{prefix} turn started  {turn.get('id', '')}")
         elif method == "turn/completed":
             turn = params.get("turn") if isinstance(params.get("turn"), Mapping) else {}
-            print(
-                f"{prefix} turn {turn.get('status', 'completed')}  {turn.get('id', '')}",
-                flush=True,
+            self._emit_log(
+                f"{prefix} turn {turn.get('status', 'completed')}  {turn.get('id', '')}"
             )
         elif method == "item/started":
             item = params.get("item") if isinstance(params.get("item"), Mapping) else {}
             item_type = item.get("type")
             if item_type not in {"userMessage", "agentMessage", "reasoning"}:
-                print(f"{prefix} item started  {item_type or 'unknown'}", flush=True)
+                self._emit_log(f"{prefix} item started  {item_type or 'unknown'}")
+            else:
+                self.render_status()
         elif method == "item/completed":
             item = params.get("item") if isinstance(params.get("item"), Mapping) else {}
             item_type = item.get("type")
             if item_type not in {"userMessage", "agentMessage", "reasoning"}:
-                print(
-                    f"{prefix} item {item.get('status', 'completed')}  {item_type or 'unknown'}",
-                    flush=True,
+                self._emit_log(
+                    f"{prefix} item {item.get('status', 'completed')}  {item_type or 'unknown'}"
                 )
+            else:
+                self.render_status()
         elif method in self._approval_methods:
-            print(f"{prefix} approval requested  {method}", flush=True)
+            self._emit_log(f"{prefix} approval requested  {method}")
+        elif method == "thread/tokenUsage/updated":
+            # Token ticks update the status bar only (high frequency).
+            self.render_status(force=True)
+        elif method in MODEL_OUTPUT_DELTA_METHODS:
+            # The estimator changes on every model delta, independently of
+            # the provider's eventual tokenUsage notification.
+            self.render_status(force=True)
 
 
 async def _wait_for_socket(
@@ -869,7 +1002,9 @@ async def monitor_codex(
     file_audit_max_events: int = 100_000,
     os_audit: str = "off",
     os_audit_max_events: int = 200_000,
+    security_policy: str = "observe",
     capture_surfaced_reasoning: bool = False,
+    request_token_tap_upstream: str | None = None,
     frontend_socket: Path | None = None,
     once: bool = False,
     external_stop: asyncio.Event | None = None,
@@ -891,7 +1026,9 @@ async def monitor_codex(
             file_audit_max_events=file_audit_max_events,
             os_audit=os_audit,
             os_audit_max_events=os_audit_max_events,
+            security_policy=security_policy,
             capture_surfaced_reasoning=capture_surfaced_reasoning,
+            request_token_tap_upstream=request_token_tap_upstream,
             frontend_socket=frontend_socket,
             once=once,
             external_stop=external_stop,
@@ -913,7 +1050,9 @@ async def _monitor_codex_locked(
     file_audit_max_events: int = 100_000,
     os_audit: str = "off",
     os_audit_max_events: int = 200_000,
+    security_policy: str = "observe",
     capture_surfaced_reasoning: bool = False,
+    request_token_tap_upstream: str | None = None,
     frontend_socket: Path | None = None,
     once: bool = False,
     external_stop: asyncio.Event | None = None,
@@ -931,6 +1070,8 @@ async def _monitor_codex_locked(
         raise ValueError("os_audit must be 'off', 'auto', or 'strace'")
     if not 1 <= os_audit_max_events <= 10_000_000:
         raise ValueError("os_audit_max_events must be between 1 and 10000000")
+    if security_policy not in {"observe", "enforce"}:
+        raise ValueError("security_policy must be 'observe' or 'enforce'")
     stop_event = external_stop or asyncio.Event()
     registry_path = active_monitor_path()
     # The flock held by the public wrapper is the ownership authority.  A
@@ -993,6 +1134,15 @@ async def _monitor_codex_locked(
         "model_resolved": None,
         "approval_policy": "interactive_tui",
         "sandbox_policy": "selected_by_tui",
+        "security_policy": {
+            "mode": security_policy,
+            "policy_id": POLICY_ID,
+            "threshold": "high",
+            "enforcement_stage": ENFORCEMENT_STAGE,
+            "fail_mode": "forward_to_codex_approval_ui",
+            "coverage": "command_approval_requests",
+            "rules": list(PAYMENT_POLICY_RULES),
+        },
         "privacy": {
             "include_sensitive": include_sensitive,
             "conversation_text": (
@@ -1021,6 +1171,21 @@ async def _monitor_codex_locked(
             "limitations": [
                 "only_reasoning_events_exposed_by_codex_app_server",
                 "does_not_capture_hidden_model_chain_of_thought",
+            ],
+        },
+        "request_token_tap": {
+            "requested": request_token_tap_upstream is not None,
+            "enabled": False,
+            "status": (
+                "pending" if request_token_tap_upstream is not None else "disabled"
+            ),
+            "request_body_persistence": False,
+            "credential_persistence": False,
+            "bind_host": "127.0.0.1",
+            "limitations": [
+                "provider_final_usage_remains_authoritative",
+                "non_text_and_remote_context_are_partial",
+                "direct_upstream_connection_does_not_apply_system_proxy",
             ],
         },
         "protocol_schema": {"captured": False, "pending": bool(capture_schema)},
@@ -1100,11 +1265,14 @@ async def _monitor_codex_locked(
     function_collector: FunctionTraceCollector | None = None
     file_observer: InotifyWorkspaceObserver | None = None
     os_audit_collector: StraceAuditCollector | None = None
+    request_token_tap: RequestTokenTap | None = None
     appserver_process_group = False
     gateway: UnixSocketGateway | None = None
     appserver: asyncio.subprocess.Process | None = None
     appserver_watch: asyncio.Task[int] | None = None
     stop_task: asyncio.Task[bool] | None = None
+    live_status_tick_task: asyncio.Task[None] | None = None
+    preflight_usage_task: asyncio.Task[None] | None = None
     snapshot_worker: asyncio.Task[None] | None = None
     file_audit_debounce_task: asyncio.Task[None] | None = None
     file_audit_health_task: asyncio.Task[None] | None = None
@@ -1121,7 +1289,11 @@ async def _monitor_codex_locked(
     file_audit_warnings: set[str] = set()
     active_write_items: dict[tuple[str, str], dict[str, Any]] = {}
     state = InteractiveState(include_sensitive=include_sensitive)
-    printer = LivePrinter()
+    live_status = LiveSessionStatus()
+    printer = LivePrinter(live_status)
+    live_status_path = layout.root / "live_status.json"
+    token_reconciliation_path = layout.root / "token_reconciliation_history.json"
+    persisted_reconciliation_count = -1
     caught: BaseException | None = None
     caught_traceback: types.TracebackType | None = None
     cleanup_errors: list[dict[str, str]] = []
@@ -1136,6 +1308,94 @@ async def _monitor_codex_locked(
         if frontend_socket is not None
         else temp_runtime / "codexscope.sock"
     )
+
+    def persist_live_status(
+        *,
+        monitor_state: str | None = None,
+        finished_at: str | None = None,
+    ) -> None:
+        nonlocal persisted_reconciliation_count
+        payload = live_status.to_dict()
+        updated_at = now_iso()
+        state_name = monitor_state or ("stopping" if stopping else "active")
+        payload["schema_version"] = "codexscope.live-status.v2"
+        payload["updated_at"] = updated_at
+        payload["run_id"] = run_id
+        payload["run_dir"] = os.fspath(layout.root)
+        payload["monitor"] = {
+            "state": state_name,
+            "active": state_name == "active",
+            "pid": os.getpid(),
+            "heartbeat_at": updated_at,
+            "heartbeat_interval_seconds": _LIVE_STATUS_HEARTBEAT_SECONDS,
+            "started_at": manifest.get("started_at"),
+            "finished_at": finished_at,
+        }
+        atomic_json_dump(live_status_path, payload)
+        reconciliation_count = len(live_status.reconciliation_history)
+        if reconciliation_count != persisted_reconciliation_count:
+            atomic_json_dump(
+                token_reconciliation_path,
+                {
+                    "schema_version": "codexscope.token-reconciliation.v1",
+                    "run_id": run_id,
+                    "summary": live_status.reconciliation_summary(),
+                    "history": list(live_status.reconciliation_history),
+                },
+            )
+            persisted_reconciliation_count = reconciliation_count
+
+    async def live_status_tick_loop() -> None:
+        """Advance estimates and persist one coalesced status heartbeat."""
+
+        last_persisted_mono = time.monotonic()
+        while True:
+            await asyncio.sleep(_LIVE_STATUS_TICK_SECONDS)
+            now_mono = time.monotonic()
+            estimating = (
+                live_status.has_active_inflight() and not live_status.inflight_paused
+            )
+            if estimating:
+                printer.render_status()
+            if (
+                not estimating
+                and now_mono - last_persisted_mono < _LIVE_STATUS_HEARTBEAT_SECONDS
+            ):
+                continue
+            try:
+                persist_live_status()
+            except OSError:
+                # Status output is best-effort and must not stop trace capture.
+                pass
+            else:
+                last_persisted_mono = now_mono
+
+    async def preflight_usage_log_loop() -> None:
+        """Follow Codex's count-only preflight trace and update live status."""
+
+        with layout.appserver_stderr.open(
+            "r", encoding="utf-8", errors="replace"
+        ) as stream:
+            while True:
+                line = stream.readline()
+                if not line:
+                    await asyncio.sleep(_PREFLIGHT_LOG_POLL_SECONDS)
+                    continue
+                observation = _parse_codexscope_preflight_log(line)
+                if observation is None:
+                    continue
+                changed = live_status.observe_preflight_input_estimate(
+                    observation["estimated_input_tokens"],
+                    turn_id=observation["turn_id"],
+                    model=observation["model"],
+                )
+                if not changed:
+                    continue
+                printer.render_status()
+                try:
+                    persist_live_status()
+                except OSError:
+                    pass
 
     async def persist_manifest() -> None:
         state.apply_manifest(manifest)
@@ -1411,8 +1671,25 @@ async def _monitor_codex_locked(
         )
         recorder.write(envelope)
         important = state.consume(envelope)
+        live_changed = consume_envelope(live_status, envelope)
+        # Prefer the latest resolved thread model so the live estimator can
+        # select a matching tokenizer before official usage exists.
+        for thread in reversed(list(state.threads.values())):
+            if thread.get("model"):
+                live_changed = (
+                    live_status.set_model(str(thread.get("model"))) or live_changed
+                )
+                break
         printer.message(envelope)
         message = envelope.get("message")
+        method = message.get("method") if isinstance(message, Mapping) else None
+        # Deltas can arrive much faster than disk should be rewritten.  The
+        # coalesced ticker persists those; lifecycle and exact usage stay eager.
+        if live_changed and method not in MODEL_OUTPUT_DELTA_METHODS:
+            try:
+                persist_live_status()
+            except OSError:
+                pass
         if (
             envelope.get("direction") == "server_to_client"
             and isinstance(message, dict)
@@ -1495,6 +1772,65 @@ async def _monitor_codex_locked(
 
     loop = asyncio.get_running_loop()
     installed_signals: list[signal.Signals] = []
+
+    def apply_request_input_estimate(observation: RequestInputEstimate) -> None:
+        tokenizer_backed = "tokenizer" in observation.tokenizer_source
+        if not observation.context_complete:
+            source = "request_body_partial"
+        elif tokenizer_backed:
+            source = "request_body_tokenized"
+        else:
+            source = "request_body_heuristic"
+        changed = live_status.observe_preflight_input_estimate(
+            observation.input_tokens,
+            model=observation.model,
+            source=source,
+            tokenizer_source=observation.tokenizer_source,
+            component_tokens=observation.component_tokens,
+            context_complete=observation.context_complete,
+        )
+        if not changed:
+            return
+        printer.render_status()
+        try:
+            persist_live_status()
+        except OSError:
+            pass
+
+    def on_request_input_estimate(observation: RequestInputEstimate) -> None:
+        try:
+            loop.call_soon_threadsafe(apply_request_input_estimate, observation)
+        except RuntimeError:
+            return
+
+    def apply_tapped_sse_event(
+        event_name: str,
+        data: Mapping[str, Any],
+    ) -> None:
+        event_type = data.get("type") or event_name
+        if event_type != "response.function_call_arguments.delta":
+            return
+        delta = data.get("delta")
+        item_id = data.get("item_id") or data.get("itemId")
+        if not isinstance(delta, str) or item_id is None:
+            return
+        changed = live_status.observe_model_tool_argument_delta(
+            delta,
+            item_id=str(item_id),
+            method="response.function_call_arguments.delta",
+            stream_source="request_tap",
+        )
+        if changed:
+            printer.render_status()
+
+    def on_tapped_sse_event(
+        event_name: str,
+        data: Mapping[str, Any],
+    ) -> None:
+        try:
+            loop.call_soon_threadsafe(apply_tapped_sse_event, event_name, data)
+        except RuntimeError:
+            return
 
     def request_stop(reason: str) -> None:
         nonlocal stop_reason
@@ -1749,11 +2085,42 @@ async def _monitor_codex_locked(
                 )
             startup_checkpoint("after_os_audit")
 
+        if request_token_tap_upstream is not None:
+            startup_checkpoint("before_request_token_tap")
+            try:
+                request_token_tap = RequestTokenTap(
+                    request_token_tap_upstream,
+                    on_input_estimate=on_request_input_estimate,
+                    on_sse_event=on_tapped_sse_event,
+                )
+                await asyncio.to_thread(request_token_tap.start)
+            except BaseException as exc:
+                manifest["request_token_tap"].update(
+                    {
+                        "enabled": False,
+                        "status": "unavailable",
+                        "startup_error": _error_record(exc),
+                    }
+                )
+                raise
+            else:
+                manifest["request_token_tap"].update(
+                    {
+                        "enabled": True,
+                        "status": "running",
+                        "transport": "http_sse",
+                        "provider_id": _REQUEST_TAP_PROVIDER_ID,
+                        "local_base_path": request_token_tap.upstream.path or "/",
+                    }
+                )
+            startup_checkpoint("after_request_token_tap")
+
         child_env = os.environ.copy()
         child_env["CODEXSCOPE_HOOK_SPOOL"] = os.fspath(layout.hooks_raw)
         child_env["CODEXSCOPE_INCLUDE_SENSITIVE"] = (
             "1" if include_sensitive else "0"
         )
+        _enable_codexscope_preflight_trace(child_env)
         if function_collector is not None:
             child_env.update(
                 function_collector.child_environment(repo, run_id=run_id)
@@ -1774,6 +2141,13 @@ async def _monitor_codex_locked(
             if capture_surfaced_reasoning:
                 appserver_command.extend(
                     ["-c", "show_raw_agent_reasoning=true"]
+                )
+            if request_token_tap is not None:
+                appserver_command.extend(
+                    _request_tap_provider_arguments(
+                        request_token_tap.local_base_url,
+                        codex_version_value=manifest.get("codex_version"),
+                    )
                 )
             pass_fds: tuple[int, ...] = ()
             if os_audit_collector is not None:
@@ -1799,6 +2173,10 @@ async def _monitor_codex_locked(
             startup_checkpoint("after_app_server_spawn")
         finally:
             log_stream.close()
+        preflight_usage_task = asyncio.create_task(
+            preflight_usage_log_loop(),
+            name="codexscope-preflight-usage-log",
+        )
         await _wait_for_socket(appserver, backend_socket, stop_event=stop_event)
         startup_checkpoint("after_app_server_socket")
 
@@ -1810,6 +2188,11 @@ async def _monitor_codex_locked(
             on_connect=on_connect,
             on_disconnect=on_disconnect,
             callback_barrier=is_snapshot_boundary,
+            message_interceptor=(
+                intercept_dangerous_command_approval
+                if security_policy == "enforce"
+                else None
+            ),
         )
         await gateway.start()
         startup_checkpoint("after_gateway_start")
@@ -1842,13 +2225,36 @@ async def _monitor_codex_locked(
         )
         print(f"OS audit:      {manifest['os_audit']['status']}", flush=True)
         print(
+            f"Security:      {security_policy} (pre-execution approval gate)",
+            flush=True,
+        )
+        print(
             f"Reasoning:     {manifest['reasoning_capture']['mode']}", flush=True
         )
+        print(
+            f"Request tap:   {manifest['request_token_tap']['status']}",
+            flush=True,
+        )
         print("\nOpen another terminal and run:", flush=True)
-        print(f"  codexscope attach", flush=True)
+        print("  codexscope attach", flush=True)
+        print("\nLive token / activity status:", flush=True)
+        print("  this terminal updates a status bar on each event", flush=True)
+        print("  codexscope status          # snapshot from another terminal", flush=True)
+        print("  codexscope status --watch  # refresh four times/second", flush=True)
+        print("  codexscope status --web    # browser dashboard", flush=True)
+        print(f"  file: {live_status_path}", flush=True)
         print("\nEquivalent Codex command:", flush=True)
         print(f"  {shlex.join(command)}", flush=True)
         print("\nPress Ctrl-C here to finalize the report.\n", flush=True)
+        try:
+            persist_live_status()
+        except OSError:
+            pass
+        printer.render_status(force=True)
+        live_status_tick_task = asyncio.create_task(
+            live_status_tick_loop(),
+            name="codexscope-live-status-tick",
+        )
 
         appserver_watch = asyncio.create_task(appserver.wait(), name="codexscope-appserver")
         stop_task = asyncio.create_task(stop_event.wait(), name="codexscope-monitor-stop")
@@ -1871,6 +2277,16 @@ async def _monitor_codex_locked(
         stopping = True
         for sig in installed_signals:
             loop.remove_signal_handler(sig)
+
+        if live_status_tick_task is not None:
+            if not live_status_tick_task.done():
+                live_status_tick_task.cancel()
+            try:
+                await live_status_tick_task
+            except asyncio.CancelledError:
+                pass
+            except BaseException as exc:
+                cleanup_errors.append(_error_record(exc))
 
         if stop_task is not None:
             if not stop_task.done():
@@ -1914,12 +2330,40 @@ async def _monitor_codex_locked(
                     caught = exc
                     caught_traceback = exc.__traceback__
 
+        if request_token_tap is not None:
+            try:
+                previous_tap_status = manifest["request_token_tap"].get(
+                    "status"
+                )
+                tap_stats = await asyncio.to_thread(request_token_tap.stop)
+                manifest["request_token_tap"].update(tap_stats)
+                if previous_tap_status == "running":
+                    manifest["request_token_tap"]["status"] = "completed"
+            except BaseException as exc:
+                manifest["request_token_tap"].update(
+                    {
+                        "status": "degraded",
+                        "close_error": _error_record(exc),
+                    }
+                )
+                cleanup_errors.append(_error_record(exc))
+
         if appserver_watch is not None and not appserver_watch.done():
             appserver_watch.cancel()
             try:
                 await appserver_watch
             except (asyncio.CancelledError, BaseException):
                 pass
+
+        if preflight_usage_task is not None:
+            if not preflight_usage_task.done():
+                preflight_usage_task.cancel()
+            try:
+                await preflight_usage_task
+            except asyncio.CancelledError:
+                pass
+            except BaseException as exc:
+                cleanup_errors.append(_error_record(exc))
 
         if os_audit_health_task is not None:
             if not os_audit_health_task.done():
@@ -2183,6 +2627,8 @@ async def _monitor_codex_locked(
             manifest["file_audit"]["status"] = "not_started"
         if manifest["os_audit"].get("status") == "pending":
             manifest["os_audit"]["status"] = "not_started"
+        if manifest["request_token_tap"].get("status") == "pending":
+            manifest["request_token_tap"]["status"] = "not_started"
         state.apply_manifest(manifest)
         if caught is not None:
             manifest["status"] = "failed"
@@ -2203,6 +2649,13 @@ async def _monitor_codex_locked(
         if cleanup_errors:
             manifest["cleanup_errors"] = cleanup_errors
         atomic_json_dump(layout.manifest, manifest)
+        try:
+            persist_live_status(
+                monitor_state=str(manifest["status"]),
+                finished_at=str(manifest["finished_at"]),
+            )
+        except OSError as exc:
+            cleanup_errors.append(_error_record(exc))
 
     if caught is not None:
         raise caught.with_traceback(caught_traceback)

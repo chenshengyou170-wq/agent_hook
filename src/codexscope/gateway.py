@@ -1,10 +1,11 @@
-"""Transparent WebSocket-over-Unix-socket gateway for Codex remote TUI.
+"""WebSocket-over-Unix-socket gateway for Codex remote TUI.
 
 ``codex --remote unix://PATH`` speaks one JSON-RPC message per WebSocket text
 frame.  :class:`UnixSocketGateway` keeps that transport intact while exposing
-copies of valid JSON object messages to an observer callback.  It deliberately
-doesn't interpret, answer, or rewrite JSON-RPC messages; approvals and all
-other interactive requests remain between the Codex TUI and app-server.
+copies of valid JSON object messages to an observer callback.  The default is
+fully transparent.  Callers may explicitly install a narrow message
+interceptor for pre-execution policy decisions; intercepted requests and the
+locally generated response are both exposed to the observer.
 """
 
 from __future__ import annotations
@@ -33,6 +34,20 @@ GatewayCallback: TypeAlias = Callable[
     [CallbackPayload], Awaitable[None] | None
 ]
 CallbackBarrier: TypeAlias = Callable[[CallbackPayload], bool]
+
+
+@dataclass(slots=True, frozen=True)
+class GatewayInterception:
+    """A locally generated JSON-RPC response replacing one forwarded request."""
+
+    response: JsonObject
+    metadata: JsonObject
+
+
+MessageInterceptor: TypeAlias = Callable[
+    [CallbackPayload],
+    GatewayInterception | Awaitable[GatewayInterception | None] | None,
+]
 
 
 class GatewayError(RuntimeError):
@@ -125,6 +140,7 @@ class UnixSocketGateway:
         on_connect: GatewayCallback | None = None,
         on_disconnect: GatewayCallback | None = None,
         callback_barrier: CallbackBarrier | None = None,
+        message_interceptor: MessageInterceptor | None = None,
         callback_queue_size: int = 256,
         open_timeout: float = 10.0,
         close_timeout: float = 2.0,
@@ -148,6 +164,7 @@ class UnixSocketGateway:
         self.on_connect = on_connect
         self.on_disconnect = on_disconnect
         self.callback_barrier = callback_barrier
+        self.message_interceptor = message_interceptor
         self.open_timeout = open_timeout
         self.close_timeout = close_timeout
         self.shutdown_timeout = shutdown_timeout
@@ -421,7 +438,10 @@ class UnixSocketGateway:
                 )
 
             message = self._json_object(frame)
-            if message is not None and self.on_message is not None:
+            interception: GatewayInterception | None = None
+            if message is not None and (
+                self.on_message is not None or self.message_interceptor is not None
+            ):
                 envelope = GatewayEnvelope(
                     seq=self._next_seq,
                     connection_id=connection_id,
@@ -431,6 +451,26 @@ class UnixSocketGateway:
                 )
                 self._next_seq += 1
                 payload = envelope.as_dict()
+                if self.message_interceptor is not None:
+                    try:
+                        candidate = self.message_interceptor(payload)
+                        if inspect.isawaitable(candidate):
+                            candidate = await candidate
+                        if candidate is not None and not isinstance(
+                            candidate, GatewayInterception
+                        ):
+                            raise TypeError(
+                                "message_interceptor must return GatewayInterception or None"
+                            )
+                        interception = candidate
+                    except Exception as exc:
+                        # Policy failure is fail-open to the normal Codex approval
+                        # UI, never an implicit approval.  The error remains visible
+                        # to the monitor and the original request is forwarded.
+                        self._callback_errors.append(exc)
+                        interception = None
+                if interception is not None:
+                    payload["interception"] = dict(interception.metadata)
                 wait_for_callback = False
                 if self.callback_barrier is not None:
                     try:
@@ -440,11 +480,44 @@ class UnixSocketGateway:
                         # failure must be visible to the caller without
                         # corrupting or stopping the interactive transport.
                         self._callback_errors.append(exc)
-                await self._enqueue_callback(
-                    self.on_message,
-                    payload,
-                    wait=wait_for_callback,
+                if self.on_message is not None:
+                    await self._enqueue_callback(
+                        self.on_message,
+                        payload,
+                        wait=wait_for_callback or interception is not None,
+                    )
+
+            if interception is not None:
+                synthetic_direction: Direction = (
+                    "client_to_server"
+                    if direction == "server_to_client"
+                    else "server_to_client"
                 )
+                synthetic = GatewayEnvelope(
+                    seq=self._next_seq,
+                    connection_id=connection_id,
+                    direction=synthetic_direction,
+                    message=dict(interception.response),
+                    **self._timestamp(),
+                )
+                self._next_seq += 1
+                synthetic_payload = synthetic.as_dict()
+                synthetic_payload["synthetic"] = True
+                synthetic_payload["interception"] = dict(interception.metadata)
+                if self.on_message is not None:
+                    await self._enqueue_callback(
+                        self.on_message,
+                        synthetic_payload,
+                        wait=True,
+                    )
+                await source.send(
+                    json.dumps(
+                        interception.response,
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                    )
+                )
+                continue
 
             # Forward the original string, including whitespace and key order.
             await target.send(frame)

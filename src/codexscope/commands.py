@@ -122,6 +122,18 @@ def _unwrapped_command(command: str, *, max_depth: int = 3) -> str:
     return current
 
 
+def unwrap_shell_command(command: str, *, max_depth: int = 3) -> str:
+    """Return the innermost script passed through common ``shell -c`` wrappers.
+
+    This is intentionally a parser-only operation: the command is never
+    executed.  Runtime security classifiers use it so an absolute shell path
+    such as ``/usr/bin/zsh -lc 'rm -rf scratch'`` cannot hide the inner
+    operation from pre-execution policy checks.
+    """
+
+    return _unwrapped_command(command, max_depth=max_depth)
+
+
 def _family(command: str) -> str:
     segments = _segments(command)
     if not segments:

@@ -38,6 +38,11 @@ _TRACE_SYSCALLS = (
     "%file,%network,%process,read,write,pread64,pwrite64,readv,writev,"
     "preadv,pwritev,preadv2,pwritev2,getdents,getdents64,close,dup,dup2,dup3"
 )
+_FOCUSED_TRACE_SYSCALLS = (
+    "execve,execveat,open,openat,creat,chdir,fchdir,"
+    "connect,sendto,sendmsg,unlink,unlinkat,rename,renameat,renameat2,"
+    "chmod,fchmod,fchmodat,chown,lchown,fchown,fchownat,truncate,ftruncate"
+)
 _RAW_SYSCALLS = (
     "read,write,pread64,pwrite64,readv,writev,preadv,pwritev,preadv2,pwritev2,"
     "getdents,getdents64,readlink,readlinkat,getxattr,lgetxattr,fgetxattr,"
@@ -263,11 +268,14 @@ class StraceAuditCollector:
         max_events: int = DEFAULT_MAX_EVENTS,
         max_bytes: int = DEFAULT_MAX_BYTES,
         strace_bin: str = "strace",
+        trace_profile: str = "focused",
     ) -> None:
         if max_events < 1:
             raise ValueError("max_events must be at least 1")
         if max_bytes < _MARKER_RESERVE:
             raise ValueError(f"max_bytes must be at least {_MARKER_RESERVE}")
+        if trace_profile not in {"focused", "full"}:
+            raise ValueError("trace_profile must be 'focused' or 'full'")
         root = Path(repo).expanduser().resolve()
         if not root.is_dir():
             raise ValueError(f"repository is not a directory: {root}")
@@ -276,6 +284,7 @@ class StraceAuditCollector:
         self.max_events = max_events
         self.max_bytes = max_bytes
         self.strace_bin = strace_bin
+        self.trace_profile = trace_profile
 
         self._lock = threading.RLock()
         self._state = "new"
@@ -398,9 +407,14 @@ class StraceAuditCollector:
             if self._state != "running" or self._write_fd < 0:
                 raise RuntimeError("collector must be started before wrap_command")
             output = f"/proc/self/fd/{self._write_fd}"
+        trace_syscalls = (
+            _TRACE_SYSCALLS
+            if self.trace_profile == "full"
+            else _FOCUSED_TRACE_SYSCALLS
+        )
         return [
             self.strace_bin, "-f", "-qq", "-ttt", "-T", "-yy", "-s", "4096",
-            "-e", f"trace={_TRACE_SYSCALLS}", "-e", f"raw={_RAW_SYSCALLS}",
+            "-e", f"trace={trace_syscalls}", "-e", f"raw={_RAW_SYSCALLS}",
             "-o", output, "--", *[os.fspath(value) for value in argv],
         ]
 

@@ -1,0 +1,18 @@
+[Unit]
+Description=Mirror CodexScope live status to the public dashboard
+
+[Service]
+Type=simple
+WorkingDirectory=/home/abc/zju/codexscope
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+RuntimeDirectory=codexscope-public-sync
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/home/abc/zju/codexscope/.venv/bin/python /home/abc/zju/codexscope/scripts/sync_public_dashboard.py --interval 1 --ssh-key /home/abc/.ssh/id_ed25519_work --remote b330@39.105.76.173 --remote-path /home/b330/apps/codexscope/state/live_status.json --control-dir %t/codexscope-public-sync
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

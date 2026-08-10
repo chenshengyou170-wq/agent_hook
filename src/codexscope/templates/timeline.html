@@ -209,6 +209,25 @@
     .count-list div { padding-bottom: 4px; border-bottom: 1px dashed #e4e9f0; }
     .bar { height: 7px; margin-top: 3px; border-radius: 99px; background: #e9eef6; overflow: hidden; }
     .bar > span { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
+    .viz {
+      position: relative;
+      width: 100%;
+      min-height: 310px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfcff;
+    }
+    .viz svg { display: block; width: 100%; min-width: 720px; height: 310px; }
+    .viz-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+    .viz-empty[hidden] { display: none; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; color: var(--muted); font-size: 12px; }
+    .legend-key::before { display: inline-block; width: 16px; height: 3px; margin: 0 5px 3px 0; border-radius: 3px; background: var(--legend-color, var(--brand)); content: ""; }
+    .legend-key.band::before { height: 8px; opacity: .25; }
+    .relation-viz svg { height: auto; min-height: 330px; }
+    .calibration-viz { min-height: 220px; margin-top: 12px; }
+    .calibration-viz svg { height: 220px; min-height: 220px; }
+    .graph-meta { margin-top: 7px; color: var(--muted); font-size: 12px; }
     @media (max-width: 860px) {
       .shell { padding: 10px; }
       .topbar { display: block; padding: 18px; }
@@ -234,6 +253,7 @@
 
     <nav class="tabs" aria-label="报告分区">
       <button class="tab active" data-tab="overview">总览</button>
+      <button class="tab" data-tab="tokens">Token</button>
       <button class="tab" data-tab="actions">动作时间线</button>
       <button class="tab" data-tab="hooks">Hook 详情</button>
       <button class="tab" data-tab="runtime">函数调用链</button>
@@ -260,6 +280,34 @@
         <div class="section">
           <div class="section-head"><div><h2>完整性与丢失诊断</h2><div class="help">“未观察到”不等于“没有发生”；invalid、gap、drop 和 limit 信息在这里保留。</div></div></div>
           <div class="grid-2" id="diagnostics"></div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="tokens">
+        <div class="section">
+          <div class="section-head"><div><h2>Token 用量</h2><div class="help">精确更新来自 canonical token_usage 事件；实时估算历史与校准记录来自同一运行的 live_status.json。</div></div><span id="tokens-coverage"></span></div>
+          <div class="cards" id="token-cards"></div>
+        </div>
+        <div class="section">
+          <div class="section-head"><div><h2>Token 趋势</h2><div class="help" id="token-chart-help">优先回放 estimate → exact 历史；旧运行没有实时历史时显示官方累计值。</div></div></div>
+          <div class="viz"><svg id="offline-token-chart" viewBox="0 0 1000 310" preserveAspectRatio="none" role="img" aria-label="Token 时间线"></svg><div class="viz-empty" id="offline-token-empty">没有 Token 历史</div></div>
+          <div class="chart-legend" id="token-chart-legend"></div>
+        </div>
+        <div class="section">
+          <div class="section-head"><div><h2>估算校准</h2><div class="help">保留每次模型调用的官方值、p50/p90 误差和区间覆盖，不再只显示最后一个样本。</div></div></div>
+          <div class="cards" id="token-recon-cards"></div>
+          <div class="viz calibration-viz"><svg id="offline-recon-chart" viewBox="0 0 1000 220" preserveAspectRatio="none" role="img" aria-label="估算误差分布"></svg><div class="viz-empty" id="offline-recon-empty">没有可计算的校准误差</div></div>
+          <div class="chart-legend"><span class="legend-key" style="--legend-color:#2256d8">p50 误差率</span><span class="legend-key" style="--legend-color:#6d3ac1">p90 误差率</span><span>负值表示低估；柱高为样本数</span></div>
+          <div id="token-recon-table"></div>
+        </div>
+        <div class="section">
+          <div class="section-head"><div><h2>官方 Token 更新</h2><div class="help">按 Thread/Turn 筛选，累计值与本次调用值同时保留。</div></div></div>
+          <div class="filters">
+            <input id="token-search" type="search" placeholder="搜索 event、Thread、Turn">
+            <select id="token-thread"><option value="">全部 Thread</option></select>
+            <select id="token-turn"><option value="">全部 Turn</option></select>
+          </div>
+          <div id="token-table"></div>
         </div>
       </section>
 
@@ -339,6 +387,8 @@
             <input id="relation-search" type="search" placeholder="搜索 source、target、关系或证据">
             <select id="relation-type"><option value="">全部关系</option></select>
           </div>
+          <div class="viz relation-viz"><svg id="relation-graph" viewBox="0 0 1000 420" role="img" aria-label="跨层关系图"></svg><div class="viz-empty" id="relation-graph-empty">没有匹配关系</div></div>
+          <div class="graph-meta" id="relation-graph-meta"></div>
           <div id="relation-table"></div>
         </div>
         <div class="section">
@@ -357,7 +407,11 @@
     const hooks = data.hooks || [];
     const runtimeCalls = data.runtime_calls || [];
     const osSyscalls = data.os_syscalls || [];
+    const tokenUsageEvents = data.token_usage_events || [];
+    const tokenTrend = data.token_trend || [];
+    const tokenReconciliation = data.token_reconciliation || {};
     const reports = data.reports || {};
+    const SVG_NS = 'http://www.w3.org/2000/svg';
     const pageState = Object.create(null);
     const renderers = Object.create(null);
     let activeTab = 'overview';
@@ -368,6 +422,10 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const lower = value => String(value ?? '').toLowerCase();
     const fmtNumber = value => Number(value || 0).toLocaleString('zh-CN');
+    const finite = value => { if (value == null || value === '') return null; const number = Number(value); return Number.isFinite(number) ? number : null; };
+    const fmtSigned = value => { const number = finite(value); return number == null ? '-' : `${number > 0 ? '+' : ''}${number.toLocaleString('zh-CN', {maximumFractionDigits: 2})}`; };
+    const shortId = value => { const text = String(value || '-'); return text.length > 22 ? `${text.slice(0, 10)}…${text.slice(-8)}` : text; };
+    const svgNode = (name, attrs = {}) => { const node = document.createElementNS(SVG_NS, name); Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, String(value))); return node; };
     const fmtTime = (wallNs, monoNs) => {
       if (wallNs != null && Number.isFinite(Number(wallNs))) {
         return new Date(Number(wallNs) / 1e6).toISOString().replace('T', ' ').replace('Z', '');
@@ -386,7 +444,7 @@
       return `<span class="${klass}">总计 ${fmtNumber(total)} · 展示 ${fmtNumber(shown)} · 采样省略 ${fmtNumber(omitted)}</span>`;
     };
     const cards = values => values.map(item => `
-      <div class="card"><div class="value">${esc(fmtNumber(item.value))}</div><div class="label">${esc(item.label)}</div>${item.sub ? `<div class="sub">${esc(item.sub)}</div>` : ''}</div>
+      <div class="card"><div class="value">${item.value == null || !Number.isFinite(Number(item.value)) ? '-' : esc(fmtNumber(item.value))}</div><div class="label">${esc(item.label)}</div>${item.sub ? `<div class="sub">${esc(item.sub)}</div>` : ''}</div>
     `).join('');
     const optionValues = (selectId, values) => {
       const select = byId(selectId);
@@ -463,6 +521,130 @@
         ['File audit', data.normalization?.file_audit || data.collector_summaries?.file_audit || {}],
       ];
       byId('diagnostics').innerHTML = diagnostics.map(([label, value]) => `<div><h3>${esc(label)}</h3><pre>${esc(pretty(value))}</pre></div>`).join('');
+    }
+
+    function aggregateTokenPoints() {
+      const latest = new Map(), fields = ['cached_input_tokens','input_tokens','output_tokens','reasoning_output_tokens','total_tokens'];
+      return [...tokenUsageEvents].sort((a, b) => Number(a.wall_start_ns ?? a.start_ns ?? a.seq ?? 0) - Number(b.wall_start_ns ?? b.start_ns ?? b.seq ?? 0)).map((row, index) => {
+        latest.set(row.thread_id || `event:${row.event_id || index}`, row.total || {});
+        const aggregate = Object.fromEntries(fields.map(field => [field, [...latest.values()].reduce((sum, value) => sum + Number(value?.[field] || 0), 0)]));
+        const rawTime = finite(row.wall_start_ns ?? row.start_ns);
+        return {...aggregate, time: rawTime == null ? index : rawTime / 1e9, row};
+      });
+    }
+
+    function tokenTimeLabel(value) {
+      const number = finite(value);
+      if (number == null) return '-';
+      if (number > 1e9) return new Date(number * 1000).toISOString().slice(11, 19);
+      return `${number.toLocaleString('zh-CN', {maximumFractionDigits: 1})}s`;
+    }
+
+    function renderOfflineTokenChart() {
+      const svg = byId('offline-token-chart'), empty = byId('offline-token-empty'), legend = byId('token-chart-legend');
+      svg.replaceChildren();
+      const liveRows = tokenTrend.filter(row => finite(row.recorded_at) != null && [row.session_tokens_likely_p50,row.session_tokens_likely_p90,row.exact_total_tokens].some(value => finite(value) != null));
+      const exactRows = aggregateTokenPoints();
+      const useLive = liveRows.length > 0;
+      const rows = useLive ? liveRows.map(row => ({...row,time:Number(row.recorded_at)})) : exactRows;
+      if (!rows.length) { empty.hidden = false; legend.replaceChildren(); return; }
+      empty.hidden = true;
+      const W = 1000, H = 310, L = 66, R = 20, T = 18, B = 38;
+      let minTime = Math.min(...rows.map(row => row.time)), maxTime = Math.max(...rows.map(row => row.time));
+      if (maxTime <= minTime) maxTime = minTime + 1;
+      const series = useLive
+        ? ['session_tokens_lower_bound','session_tokens_likely_p50','session_tokens_likely_p90','exact_total_tokens']
+        : ['total_tokens','input_tokens','cached_input_tokens','output_tokens'];
+      const values = rows.flatMap(row => series.map(key => finite(row[key])).filter(value => value != null));
+      let minValue = Math.min(...values), maxValue = Math.max(...values);
+      const padding = Math.max(10, (maxValue - minValue) * .12);
+      minValue = Math.max(0, minValue - padding); maxValue += padding;
+      if (maxValue <= minValue) maxValue = minValue + 1;
+      const x = value => L + (value - minTime) / (maxTime - minTime) * (W - L - R);
+      const y = value => T + (maxValue - value) / (maxValue - minValue) * (H - T - B);
+      const path = points => points.map(([px, py], index) => `${index ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
+      for (let index = 0; index < 5; index++) {
+        const yy = T + index * (H - T - B) / 4;
+        svg.append(svgNode('line', {x1:L,y1:yy,x2:W-R,y2:yy,stroke:'#e7ecf4','stroke-width':1}));
+        const label = svgNode('text', {x:L-8,y:yy+4,'text-anchor':'end',fill:'#64748b','font-size':10});
+        label.textContent = fmtNumber(maxValue - index * (maxValue - minValue) / 4); svg.append(label);
+      }
+      const drawLine = (key, color, width = 2, dash = '') => {
+        const points = rows.map(row => [x(row.time), finite(row[key])]).filter(point => point[1] != null).map(([px, value]) => [px, y(value)]);
+        if (!points.length) return;
+        svg.append(svgNode('path', {d:path(points),fill:'none',stroke:color,'stroke-width':width,'stroke-dasharray':dash,'vector-effect':'non-scaling-stroke'}));
+        if (points.length === 1) svg.append(svgNode('circle', {cx:points[0][0],cy:points[0][1],r:3.5,fill:color}));
+      };
+      if (useLive) {
+        const p50 = rows.map(row => [x(row.time), finite(row.session_tokens_likely_p50)]).filter(point => point[1] != null).map(([px,value]) => [px,y(value)]);
+        const p90 = rows.map(row => [x(row.time), finite(row.session_tokens_likely_p90 ?? row.session_tokens_likely_p50)]).filter(point => point[1] != null).map(([px,value]) => [px,y(value)]);
+        if (p50.length > 1 && p90.length === p50.length) svg.append(svgNode('path', {d:`${path(p90)} ${path([...p50].reverse()).replace(/^M/,'L')} Z`,fill:'rgba(34,86,216,.16)'}));
+        drawLine('session_tokens_lower_bound','#6d3ac1',1.5,'5 4');
+        drawLine('session_tokens_likely_p50','#2256d8',2.4);
+        rows.forEach(row => { const value = finite(row.exact_total_tokens); if (value == null) return; const circle = svgNode('circle',{cx:x(row.time),cy:y(value),r:3.5,fill:'#087443'}); const title = svgNode('title'); title.textContent = `官方 ${fmtNumber(value)} · ${tokenTimeLabel(row.time)}`; circle.append(title); svg.append(circle); });
+        legend.innerHTML = '<span class="legend-key" style="--legend-color:#2256d8">p50 估算</span><span class="legend-key band" style="--legend-color:#2256d8">p50–p90</span><span class="legend-key" style="--legend-color:#6d3ac1">可见下界</span><span class="legend-key" style="--legend-color:#087443">官方值</span>';
+      } else {
+        drawLine('total_tokens','#2256d8',2.5); drawLine('input_tokens','#6d3ac1',1.8); drawLine('cached_input_tokens','#c17a16',1.6); drawLine('output_tokens','#087443',1.8);
+        legend.innerHTML = '<span class="legend-key" style="--legend-color:#2256d8">总计</span><span class="legend-key" style="--legend-color:#6d3ac1">输入</span><span class="legend-key" style="--legend-color:#c17a16">缓存输入</span><span class="legend-key" style="--legend-color:#087443">输出</span>';
+      }
+      const start = svgNode('text',{x:L,y:H-12,fill:'#64748b','font-size':10}); start.textContent = tokenTimeLabel(minTime); svg.append(start);
+      const end = svgNode('text',{x:W-R,y:H-12,'text-anchor':'end',fill:'#64748b','font-size':10}); end.textContent = tokenTimeLabel(maxTime); svg.append(end);
+      byId('token-chart-help').textContent = useLive ? `回放 ${fmtNumber(liveRows.length)} 个持久化 estimate → exact 采样。` : `该运行没有实时估算历史，显示 ${fmtNumber(exactRows.length)} 次官方累计更新。`;
+    }
+
+    function renderOfflineReconciliationDistribution(history) {
+      const svg = byId('offline-recon-chart'), empty = byId('offline-recon-empty'); svg.replaceChildren();
+      const percentage = (row, field, estimateField) => {
+        const direct = finite(row[field]); if (direct != null) return direct;
+        const official = finite(row.official_output_tokens), estimate = finite(row[estimateField]);
+        return official != null && official > 0 && estimate != null ? 100 * (estimate - official) / official : null;
+      };
+      const p50 = history.map(row => percentage(row,'output_error_pct_p50','estimated_output_tokens_p50')).filter(value => value != null);
+      const p90 = history.map(row => percentage(row,'output_error_pct_p90','estimated_output_tokens_p90')).filter(value => value != null);
+      const all = [...p50,...p90]; if (!all.length) { empty.hidden = false; return; } empty.hidden = true;
+      let min = Math.min(...all), max = Math.max(...all); if (max <= min) { min -= 1; max += 1; }
+      const bins = Math.min(20,Math.max(5,Math.ceil(Math.sqrt(all.length)))), width = (max-min)/bins;
+      const histogram = values => { const counts=Array(bins).fill(0); values.forEach(value => counts[Math.min(bins-1,Math.max(0,Math.floor((value-min)/width)))]++); return counts; };
+      const h50=histogram(p50),h90=histogram(p90),peak=Math.max(1,...h50,...h90),W=1000,H=220,L=55,R=18,T=16,B=34,plotW=W-L-R,plotH=H-T-B,binW=plotW/bins;
+      const yTicks=peak<=4?Array.from({length:peak+1},(_,index)=>peak-index):[peak,peak*.75,peak*.5,peak*.25,0];for(const count of yTicks){const yy=T+(peak-count)/peak*plotH;svg.append(svgNode('line',{x1:L,y1:yy,x2:W-R,y2:yy,stroke:'#e7ecf4','stroke-width':1}));const label=svgNode('text',{x:L-7,y:yy+4,'text-anchor':'end',fill:'#64748b','font-size':10});label.textContent=String(Math.round(count));svg.append(label);}
+      for(let index=0;index<bins;index++) for(const [series,color,offset] of [[h50,'#2256d8',0],[h90,'#6d3ac1',.5]]){const count=series[index],bar=svgNode('rect',{x:L+index*binW+offset*binW,y:T+plotH-count/peak*plotH,width:Math.max(1,binW*.48-1),height:count/peak*plotH,fill:color,opacity:.74});const title=svgNode('title');title.textContent=`${(min+index*width).toFixed(1)}%–${(min+(index+1)*width).toFixed(1)}% · ${count} 样本`;bar.append(title);svg.append(bar);}
+      if(min<=0&&max>=0){const zero=L+(0-min)/(max-min)*plotW;svg.append(svgNode('line',{x1:zero,y1:T,x2:zero,y2:T+plotH,stroke:'#334155','stroke-width':1.2,'stroke-dasharray':'4 4'}));}
+      for(const [value,anchor] of [[min,'start'],[max,'end']]){const label=svgNode('text',{x:value===min?L:W-R,y:H-11,'text-anchor':anchor,fill:'#64748b','font-size':10});label.textContent=`${value>0?'+':''}${value.toFixed(1)}%`;svg.append(label);}
+    }
+
+    function renderTokens() {
+      const report = reports.tokens || {}, summary = data.summary?.token_usage || data.normalization?.token_usage || {};
+      byId('tokens-coverage').innerHTML = coverage(report);
+      const lastEvent = tokenUsageEvents[tokenUsageEvents.length - 1] || {}, aggregate = summary.aggregate_total || lastEvent.total || {};
+      const input = Number(aggregate.input_tokens || 0), cached = Number(aggregate.cached_input_tokens || 0), output = Number(aggregate.output_tokens || 0), reasoning = Number(aggregate.reasoning_output_tokens || 0);
+      byId('token-cards').innerHTML = cards([
+        {label:'Provider 总 Token',value:aggregate.total_tokens,sub:'各 Thread 最新累计值求和'},
+        {label:'输入 Token',value:input,sub:`非缓存 ${fmtNumber(Math.max(0,input-cached))}`},
+        {label:'缓存输入',value:cached,sub:input ? `命中率 ${(100*cached/input).toFixed(1)}%` : '命中率 -'},
+        {label:'输出 Token',value:output,sub:`reasoning ${fmtNumber(reasoning)}`},
+        {label:'官方更新',value:report.total ?? tokenUsageEvents.length,sub:`${fmtNumber(report.threads)} Threads / ${fmtNumber(report.turns)} Turns`},
+        {label:'上下文窗口',value:lastEvent.model_context_window,sub:'最后一次官方更新'},
+      ]);
+      renderOfflineTokenChart();
+      const q = lower(byId('token-search').value), thread = byId('token-thread').value, turn = byId('token-turn').value;
+      const rows = [...tokenUsageEvents].reverse().filter(row => (!thread || row.thread_id === thread) && (!turn || row.turn_id === turn) && (!q || searchable([row.event_id,row.thread_id,row.turn_id]).includes(q)));
+      pagedTable('token-table','tokens',rows,'<tr><th>时间 / Event</th><th>Thread / Turn</th><th>本次调用</th><th>会话累计</th></tr>', row => `<tr><td class="nowrap">${esc(fmtTime(row.wall_start_ns,row.start_ns))}<div class="ids"><code>${esc(row.event_id || '-')}</code></div></td><td class="ids"><div>thread <code>${esc(row.thread_id || '-')}</code></div><div>turn <code>${esc(row.turn_id || '-')}</code></div></td><td>${esc(fmtNumber(row.last?.total_tokens))} total<div class="muted">in ${esc(fmtNumber(row.last?.input_tokens))} / cache ${esc(fmtNumber(row.last?.cached_input_tokens))} / out ${esc(fmtNumber(row.last?.output_tokens))} / reasoning ${esc(fmtNumber(row.last?.reasoning_output_tokens))}</div></td><td>${esc(fmtNumber(row.total?.total_tokens))} total<div class="muted">in ${esc(fmtNumber(row.total?.input_tokens))} / cache ${esc(fmtNumber(row.total?.cached_input_tokens))} / out ${esc(fmtNumber(row.total?.output_tokens))}</div><div class="muted">context ${esc(fmtNumber(row.model_context_window))}</div></td></tr>`, renderTokens, 50);
+      const history = tokenReconciliation.history || [], calibration = tokenReconciliation.summary || {};
+      const abs = key => history.map(row => finite(row[key])).filter(value => value != null).map(Math.abs);
+      const mean = values => values.length ? values.reduce((sum,value) => sum+value,0)/values.length : null;
+      const covered = history.filter(row => row.p90_interval_covered_official != null);
+      const p50Mae = finite(calibration.output_p50_mae_tokens) ?? mean(abs('output_error_tokens_p50'));
+      const p90Mae = finite(calibration.output_p90_mae_tokens) ?? mean(abs('output_error_tokens_p90'));
+      const coverageValue = finite(calibration.p90_coverage_pct) ?? (covered.length ? 100*covered.filter(row => row.p90_interval_covered_official === true).length/covered.length : null);
+      byId('token-recon-cards').innerHTML = cards([
+        {label:'校准样本',value:calibration.count ?? history.length,sub:`报告留存 ${fmtNumber(history.length)}`},
+        {label:'p50 MAE (Token)',value:p50Mae,sub:`${fmtNumber(calibration.output_error_sample_count ?? history.length)} 样本 · MAPE ${finite(calibration.output_p50_mape_pct) == null ? '-' : `${Number(calibration.output_p50_mape_pct).toFixed(2)}%`}`},
+        {label:'p90 MAE (Token)',value:p90Mae,sub:`${fmtNumber(calibration.output_error_sample_count ?? history.length)} 样本`},
+        {label:'p90 覆盖率 (%)',value:coverageValue,sub:`${fmtNumber(calibration.p90_coverage_sample_count ?? covered.length)} 样本 · 官方值落入下界–p90`},
+        {label:'p50 平均偏差',value:calibration.output_p50_mean_bias_tokens,sub:'负数表示低估'},
+      ]);
+      renderOfflineReconciliationDistribution(history);
+      pagedTable('token-recon-table','token-reconciliation',[...history].reverse(),'<tr><th>完成时间 / Slice</th><th>官方值</th><th>p50 估算 / 误差</th><th>p90 估算 / 误差</th><th>区间 / 耗时</th></tr>', row => `<tr><td>${esc(row.completed_at ? new Date(Number(row.completed_at)*1000).toISOString().replace('T',' ').replace('Z','') : '-')}<div class="muted">S${esc(row.slice_index ?? '-')} · ${esc(shortId(row.turn_id))}</div></td><td>out ${esc(fmtNumber(row.official_output_tokens))}<div class="muted">in ${esc(fmtNumber(row.official_input_tokens))} / reasoning ${esc(fmtNumber(row.official_reasoning_output_tokens))}</div></td><td>${esc(fmtNumber(row.estimated_output_tokens_p50))}<div class="muted">${esc(fmtSigned(row.output_error_tokens_p50))} tok / ${esc(fmtSigned(row.output_error_pct_p50))}%</div></td><td>${esc(fmtNumber(row.estimated_output_tokens_p90))}<div class="muted">${esc(fmtSigned(row.output_error_tokens_p90))} tok / ${esc(fmtSigned(row.output_error_pct_p90))}%</div></td><td>${row.p90_interval_covered_official === true ? '<span class="badge completed">命中</span>' : row.p90_interval_covered_official === false ? '<span class="badge failed">未命中</span>' : '-'}<div class="muted">${esc(Number(row.active_elapsed_seconds || 0).toLocaleString('zh-CN',{maximumFractionDigits:3}))} s</div></td></tr>`, renderTokens, 50);
     }
 
     function renderActions() {
@@ -545,6 +727,41 @@
       return rows;
     }
 
+    function renderRelationGraph(rows) {
+      const svg = byId('relation-graph'), empty = byId('relation-graph-empty'), meta = byId('relation-graph-meta');
+      svg.replaceChildren();
+      const sampled = [...rows].sort((a,b) => String(a.layer).localeCompare(String(b.layer)) || String(a.type).localeCompare(String(b.type))).slice(0, 60);
+      if (!sampled.length) { empty.hidden = false; meta.textContent = '筛选后没有可绘制的关系。'; return; }
+      empty.hidden = true;
+      const sources = [...new Map(sampled.map(row => [`${row.layer}|${row.source}`,{id:row.source,layer:row.layer}])).values()];
+      const targets = [...new Map(sampled.map(row => [String(row.target),{id:row.target,layer:'target'}])).values()];
+      const height = Math.max(360, 54 + Math.max(sources.length,targets.length) * 30);
+      svg.setAttribute('viewBox',`0 0 1000 ${height}`); svg.style.height = `${height}px`;
+      const defs = svgNode('defs'), marker = svgNode('marker',{id:'relation-arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto-start-reverse'}), arrow = svgNode('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'#91a0b5'}); marker.append(arrow); defs.append(marker); svg.append(defs);
+      const yPositions = values => new Map(values.map((row,index) => [row.layer === 'target' ? String(row.id) : `${row.layer}|${row.id}`,42 + index*30]));
+      const sourceY = yPositions(sources), targetY = yPositions(targets);
+      const color = layer => ({hook:'#2256d8',runtime:'#6d3ac1',os:'#b36a08'}[layer] || '#64748b');
+      for (const row of sampled) {
+        const y1 = sourceY.get(`${row.layer}|${row.source}`), y2 = targetY.get(String(row.target));
+        const line = svgNode('path',{d:`M 250 ${y1} C 430 ${y1}, 570 ${y2}, 750 ${y2}`,fill:'none',stroke:color(row.layer),'stroke-width':1.25,opacity:.45,'marker-end':'url(#relation-arrow)'});
+        const title = svgNode('title'); title.textContent = `${row.type}: ${row.source} → ${row.target}\n${row.evidence || ''}`; line.append(title); svg.append(line);
+      }
+      const label = value => { const text = String(value || '-'); return text.length > 30 ? `${text.slice(0,14)}…${text.slice(-12)}` : text; };
+      for (const row of sources) {
+        const y = sourceY.get(`${row.layer}|${row.id}`), group = svgNode('g');
+        const rect = svgNode('rect',{x:24,y:y-11,width:216,height:22,rx:7,fill:'#fff',stroke:color(row.layer),'stroke-width':1.2});
+        const textNode = svgNode('text',{x:34,y:y+4,fill:'#26344c','font-size':11}); textNode.textContent = `${row.layer} · ${label(row.id)}`;
+        const title = svgNode('title'); title.textContent = String(row.id || '-'); group.append(rect,textNode,title); svg.append(group);
+      }
+      for (const row of targets) {
+        const y = targetY.get(String(row.id)), group = svgNode('g');
+        const rect = svgNode('rect',{x:760,y:y-11,width:216,height:22,rx:7,fill:'#fff',stroke:'#2256d8','stroke-width':1.2});
+        const textNode = svgNode('text',{x:770,y:y+4,fill:'#26344c','font-size':11}); textNode.textContent = `target · ${label(row.id)}`;
+        const title = svgNode('title'); title.textContent = String(row.id || '-'); group.append(rect,textNode,title); svg.append(group);
+      }
+      meta.textContent = `绘制 ${fmtNumber(sampled.length)} / ${fmtNumber(rows.length)} 条筛选后关系；为保持可读性，图最多显示 60 条，表格仍可分页查看全部嵌入样本。`;
+    }
+
     function renderRelations() {
       const graph = reports.graph || {}, relationRows = displayedRelations();
       const estimatedTotal = Number(reports.hooks?.correlated || 0) + Number(reports.runtime?.matched_to_commands || 0) + Number(reports.os?.correlated || 0) + Math.max(0, Number(reports.runtime?.total || 0) - Number(reports.runtime?.roots || 0));
@@ -555,6 +772,7 @@
       ]);
       const q = lower(byId('relation-search').value), type = byId('relation-type').value;
       const rows = relationRows.filter(row => (!type || row.type === type) && (!q || searchable([row.layer,row.dataset,row.source,row.target,row.type,row.evidence]).includes(q)));
+      renderRelationGraph(rows);
       pagedTable('relation-table','relations',rows,'<tr><th>层 / 关系</th><th>Source</th><th>Target</th><th>证据</th></tr>', row => `<tr><td>${sourceBadge(row.layer,row.layer)} ${row.dataset ? sourceBadge(row.dataset) : ''}<div class="event-title">${esc(row.type)}</div>${row.confidence != null ? `<span class="badge">confidence ${esc(row.confidence)}</span>` : ''}</td><td><code>${esc(row.source)}</code></td><td><code>${esc(row.target)}</code></td><td>${esc(row.evidence || '-')}</td></tr>`, renderRelations);
       const edgeReport = {total:graph.hook_edge_total,displayed:graph.hook_edge_displayed,omitted:graph.hook_edge_omitted};
       byId('hook-edge-coverage').innerHTML = coverage(edgeReport);
@@ -562,6 +780,7 @@
     }
 
     renderers.overview = renderOverview;
+    renderers.tokens = renderTokens;
     renderers.actions = renderActions;
     renderers.hooks = renderHooks;
     renderers.runtime = renderRuntime;
@@ -595,6 +814,9 @@
     optionValues('os-category', osSyscalls.map(row => row.category));
     optionValues('os-status', osSyscalls.map(row => row.status));
     optionValues('relation-type', displayedRelations().map(row => row.type));
+    optionValues('token-thread', tokenUsageEvents.map(row => row.thread_id));
+    optionValues('token-turn', tokenUsageEvents.map(row => row.turn_id));
+    bindFilter(['token-search','token-thread','token-turn'],'tokens',renderTokens);
     bindFilter(['action-search','action-type','action-status'],'actions',renderActions);
     bindFilter(['hook-search','hook-name','hook-source','hook-correlation'],'hooks',renderHooks);
     bindFilter(['runtime-search','runtime-process','runtime-thread','runtime-language','runtime-status'],'runtime',renderRuntime);

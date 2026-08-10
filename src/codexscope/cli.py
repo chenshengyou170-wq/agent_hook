@@ -153,11 +153,30 @@ def _parser() -> argparse.ArgumentParser:
         help="maximum OS-audit JSONL events (default: 200000)",
     )
     monitor.add_argument(
+        "--security-policy",
+        choices=("observe", "enforce"),
+        default="observe",
+        help=(
+            "observe only (default), or decline high-risk commands that reach "
+            "the Codex pre-execution approval gate"
+        ),
+    )
+    monitor.add_argument(
         "--capture-surfaced-reasoning",
         action="store_true",
         help=(
             "retain reasoning events surfaced by Codex app-server; this does "
             "not expose hidden chain-of-thought"
+        ),
+    )
+    monitor.add_argument(
+        "--request-token-tap-upstream",
+        metavar="URL",
+        default=None,
+        help=(
+            "opt in to a loopback Responses relay and model-aware full-request "
+            "input estimate; URL is the original provider base, for example "
+            "https://chatgpt.com/backend-api/codex or https://api.openai.com/v1"
         ),
     )
 
@@ -251,6 +270,113 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         required=True,
         help="destination directory; existing same-named runtime files are refused",
+    )
+
+    status = sub.add_parser(
+        "status",
+        help="show real-time Codex token usage and activity for the active monitor",
+        description=(
+            "Read live_status.json written by `codexscope monitor` while a TUI "
+            "session is attached. Displays cumulative tokens and whether Codex "
+            "appears to be waiting for the model, streaming, running a local "
+            "tool, or awaiting user approval."
+        ),
+    )
+    status.add_argument(
+        "--run-dir",
+        type=Path,
+        default=None,
+        help="run directory containing live_status.json (default: active monitor)",
+    )
+    status.add_argument(
+        "--status-file",
+        type=Path,
+        default=None,
+        help="explicit live_status.json path",
+    )
+    status.add_argument(
+        "--json",
+        action="store_true",
+        help="print raw JSON",
+    )
+    status.add_argument(
+        "--watch",
+        action="store_true",
+        help="refresh until interrupted",
+    )
+    status.add_argument(
+        "--interval",
+        type=float,
+        default=0.25,
+        help="watch interval seconds (default: 0.25)",
+    )
+    status.add_argument(
+        "--web",
+        action="store_true",
+        help="serve the browser live behavior dashboard",
+    )
+    status.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="dashboard bind interface (default: 127.0.0.1)",
+    )
+    status.add_argument(
+        "--port",
+        type=_tcp_port,
+        default=8765,
+        help="dashboard TCP port (default: 8765)",
+    )
+    status.add_argument(
+        "--open-browser",
+        action="store_true",
+        help="open the dashboard in the default browser (implies --web)",
+    )
+    status.add_argument(
+        "--analysis-backend",
+        choices=("codex", "local"),
+        default="codex",
+        help="web analysis backend (default: real Codex CLI)",
+    )
+    status.add_argument(
+        "--analysis-codex-bin",
+        default="codex",
+        help="Codex executable used by analysis workers",
+    )
+    status.add_argument(
+        "--analysis-model",
+        default=None,
+        help="optional model override for Codex analysis workers",
+    )
+    status.add_argument("--analysis-timeout", type=float, default=90.0)
+    status.add_argument("--analysis-min-interval", type=float, default=1.5)
+
+    usage = sub.add_parser(
+        "usage-history",
+        help="historical Codex token totals via open-source ccusage (not live)",
+        description=(
+            "Optional historical reports via ccusage "
+            "(https://github.com/ccusage/ccusage). For live session tokens use "
+            "`codexscope status` or the monitor status bar instead."
+        ),
+    )
+    usage.add_argument(
+        "--ccusage-bin",
+        default=None,
+        help="ccusage executable (default: PATH, else npx ccusage@latest)",
+    )
+    usage.add_argument(
+        "--codex-home",
+        type=Path,
+        default=None,
+        help="Codex home for ccusage (sets CODEX_HOME; default ~/.codex)",
+    )
+    usage.add_argument(
+        "usage_args",
+        nargs=argparse.REMAINDER,
+        help=(
+            "optional report name (daily|monthly|session, default daily) and "
+            "arguments forwarded to ccusage, e.g. --json --since 2026-07-01"
+        ),
     )
     return parser
 
@@ -486,6 +612,26 @@ def _hooks_example(out: Path) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    # Route subcommands that accept third-party / free-form flags early so the
+    # top-level parser does not reject them.
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw and raw[0] == "status":
+        from .status_cmd import main as status_main
+
+        return status_main(raw[1:])
+    if raw and raw[0] in {"usage-history", "usage"}:
+        # `usage` remains as a friendly alias pointing at historical ccusage;
+        # live session stats are `codexscope status`.
+        if raw[0] == "usage":
+            print(
+                "note: `codexscope usage` is historical (ccusage). "
+                "For live session tokens use `codexscope status`.",
+                file=sys.stderr,
+            )
+        from .usage import main as usage_main
+
+        return usage_main(raw[1:])
+
     args = _parser().parse_args(argv)
     if args.command == "hook-collect":
         from .hook_collector import main as hook_main
@@ -577,7 +723,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     file_audit_max_events=args.file_audit_max_events,
                     os_audit=args.os_audit,
                     os_audit_max_events=args.os_audit_max_events,
+                    security_policy=args.security_policy,
                     capture_surfaced_reasoning=args.capture_surfaced_reasoning,
+                    request_token_tap_upstream=args.request_token_tap_upstream,
                     frontend_socket=args.socket,
                     once=args.once,
                 )

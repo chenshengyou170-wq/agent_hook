@@ -17,6 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+proxy = ["tiktoken>=0.13,<1"]
 test = ["pytest>=8,<10"]
 
 [project.scripts]
@@ -27,8 +28,11 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 codexscope = [
+  "analysis_prompts/*.txt",
+  "analysis_schemas/*.json",
   "templates/*.toml.example",
   "templates/*.html",
+  "policies/*.json",
   "runtime/*.c",
   "runtime/*.h",
 ]

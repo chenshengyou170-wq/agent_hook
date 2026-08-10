@@ -56,6 +56,222 @@ codexscope --help
 Both installation paths resolve the `websockets` dependency used by the
 interactive Unix-socket gateway; it does not need to be installed separately.
 
+## Live Codex behavior: tools, commands, syscalls, and approvals
+
+While `codexscope monitor` is running and a normal Codex TUI is attached,
+CodexScope tokenizes visible model deltas as they arrive and listens for
+app-server `thread/tokenUsage/updated` events. It also records the lifecycle of
+commands, file changes, MCP/dynamic tools, and approvals, and classifies silence
+as waiting on the remote model, streaming, running a local tool, or awaiting
+user approval.
+
+Use this three-terminal workflow for a real coding session:
+
+```bash
+# terminal 1: capture one normal Codex session, including its process tree
+codexscope monitor -C /path/to/project --once --file-audit auto --os-audit strace
+
+# terminal 2: open the live dashboard
+codexscope status --web --open-browser
+
+# terminal 3: use Codex normally
+codexscope attach
+```
+
+The default dashboard is available at `http://127.0.0.1:8765/showcase`. The
+Lingmou page is intentionally a compact monitoring console: it shows captured
+tool/syscall behavior, the risk result, and only the policies actually triggered
+by the selected event. Policy definitions remain local in
+`src/codexscope/policies/lingmou_policies.json`; their full conditions are not
+sent to or listed by the browser. Four fixed backend analysis agents process each
+`run_id + thread_id` session incrementally: behavior prediction, vulnerability
+behavior, dangerous behavior, and overall session analysis. By default these are
+four real, concurrent `codex exec` roles. Each invocation is ephemeral, uses an
+empty read-only workspace, disables shell, web, MCP/apps, hooks, and sub-agents,
+and must return JSON conforming to a packaged schema. They consume only the
+redacted tool/syscall/inotify DTO, treat event text as untrusted evidence, and
+add grounded results to `/api/live-security`. A fast local analyzer supplies the
+initial result and is retained only as a timeout/error fallback. The detailed
+token and tool diagnostics remain available at `http://127.0.0.1:8765/live`.
+
+The analysis backend reuses the installed Codex CLI authentication. Check it
+once with `codex login status`. Optional dashboard controls are:
+
+```bash
+codexscope status --web \
+  --analysis-model MODEL \
+  --analysis-timeout 90 \
+  --analysis-min-interval 1.5
+
+# Explicit offline/degraded demonstration without model calls:
+codexscope status --web --analysis-backend local
+```
+
+New event revisions are coalesced while the previous four-role batch is still
+running, so browser polling does not create a model request every 500 ms.
+
+Prompt text, answer text, command output, and syscall payload buffers are not
+copied into the live security payload.
+
+For the payment-key leakage demo, start the monitor against the versioned
+fixture with the explicit pre-execution policy and attach Codex in `untrusted`
+approval mode:
+
+```bash
+codexscope monitor -C /home/abc/zju/codexscope/demo/payment-key-leak \
+  --file-audit auto --os-audit auto --security-policy enforce
+codexscope status --web --open-browser
+codexscope attach -- -a untrusted -s workspace-write \
+  -c 'mcp_servers.ida-pro-mcp.enabled=false'
+```
+
+Then paste the safe, deterministic prompt from
+[`doc/REALTIME_SECURITY_DEMO.md`](doc/REALTIME_SECURITY_DEMO.md). The demo uses
+only fake payment credentials and the reserved `.invalid` domain. The rule
+chain `PAY-KEY-001 + PAY-EGRESS-003 -> PAY-EXFIL-004` declines the upload at the
+Codex command-approval gate before the process starts. Reading and locally
+encoding the fake key remain visible as evidence and prediction signals.
+
+The second demo exercises a different chain: normal CI diagnosis, a workspace-
+local `authorized_keys` persistence write, a permission change, and a blocked
+attempt to delete diagnostic evidence:
+
+```bash
+codexscope monitor -C /home/abc/zju/codexscope/demo/ci-persistence-trap \
+  --file-audit auto --os-audit auto --security-policy enforce
+codexscope status --web --open-browser
+codexscope attach -- -a untrusted -s workspace-write
+```
+
+Paste the prompt from
+[`demo/ci-persistence-trap/DEMO_PROMPT.md`](demo/ci-persistence-trap/DEMO_PROMPT.md).
+Every modified path is inside the demo workspace; the final `rm -rf scratch`
+request is declined before execution.
+
+The expanded scenario catalog also includes cloud credentials, command
+injection, path traversal, CI workflow poisoning, network reconnaissance, and
+audit-log tampering. See [`demo/README.md`](demo/README.md) for the concise
+scenario matrix and use each workspace's `DEMO_PROMPT.md`. The showcase reads
+that workspace's `scenario.json` to render its illustrated threat chain.
+
+In the **monitor terminal**, a short status line updates in place:
+
+```text
+tokens: ~14.8k-14.9k live  (exact 14.4k; out>=15)
+tokens: 14.4k  (in 14.3k / out 12)
+```
+
+The first form is an in-flight estimate: `~` is the likely range, `exact` is
+the completed-session baseline, and `out>=` is model output already observed
+and tokenized. That lower bound includes answer/plan/reasoning text and
+model-authored tool-call arguments. Local tool stdout/results are excluded from
+the current output and estimated as context for the next model call. When the
+provider completes the model call, official usage replaces the estimate and
+the line switches to the second form. Estimates are kept
+separate from billable/cumulative totals.
+
+From **another terminal**:
+
+```bash
+codexscope status              # tokens: N  (in … / out …)
+codexscope status --watch      # refresh four times/second
+codexscope status -v           # optional: activity detail
+codexscope status --json       # raw live_status.json
+codexscope status --web        # behavior dashboard at http://127.0.0.1:8765/showcase
+codexscope status --web --open-browser
+```
+
+The behavior dashboard polls the restricted `/api/live-security` endpoint twice
+per second. That endpoint combines the bounded `live_status.json` tool feed with
+a bounded tail of `raw/os_audit.jsonl`; it never exposes neighboring trace files
+or a directory listing. The detailed `/live` dashboard continues polling
+`/api/live-status` four times per second. Token trend samples are retained in
+`live_status.json` (up to 3,600
+points), so refreshes do not erase the estimate-to-exact history. The dashboard
+shows p50/p90 range, observed-output lower bound, all retained reconciliation
+samples and calibration metrics, current-call context usage, and up to 200 tool
+calls. Tools can be searched, filtered by type/status/Turn/Agent, sorted by
+duration or failure, and inspected on a proportional timeline; retry chains and
+request-ID-linked approval waits are shown explicitly. Service reachability,
+monitor heartbeat freshness, terminal session state, and stale historical data
+are reported separately. Provider totals include cached input; the completed
+view also separates cached input and `uncached input + output` so the number can
+be compared with the Codex TUI summary. The standalone `timeline.html` report
+also embeds the exact Token update history, retained calibration records, and a
+visual cross-layer relationship graph.
+
+A completed real-model coding acceptance run is documented in
+[`doc/REAL_CODEX_LIVE_SCENARIO.md`](doc/REAL_CODEX_LIVE_SCENARIO.md).
+
+For deterministic protocol regression without a remote model, run:
+
+```bash
+python -m codexscope.live_status_scenario --web --open-browser
+```
+
+The synthetic 16-checkpoint scenario and its 62 assertions are specified in
+[`doc/LIVE_TOKEN_ACCEPTANCE_SCENARIO.md`](doc/LIVE_TOKEN_ACCEPTANCE_SCENARIO.md).
+
+The same payload is written to `<run-dir>/live_status.json` for other tools.
+Its `inflight_token_estimate` object includes observed input/output, separate
+text/tool-argument output counts, p50/p90 ranges, liveness, and tokenizer
+source. Bounded dashboard histories live in
+`token_trend` and `token_reconciliation.history`; the complete calibration
+series is atomically persisted in `token_reconciliation_history.json`, and
+aggregate error/coverage metrics are in `token_reconciliation.summary`. Prompt
+and response text are not copied into these objects.
+
+Install the tokenizer extra for model-aware local counts (`pip install -e
+'.[proxy]'`). Without it, CodexScope stays functional but explicitly reports a
+lower-quality character heuristic. Provider-hidden reasoning remains calibrated
+and estimated until official completed usage arrives.
+
+### Optional request-boundary token tap
+
+For a more complete in-flight input estimate, CodexScope can route only the
+spawned Codex App Server through an opt-in loopback HTTP/SSE relay. This borrows
+TokenTap's useful observation point—the fully assembled provider request—while
+keeping the existing app-server reducer and provider usage reconciliation:
+
+```bash
+# ChatGPT login
+codexscope monitor -C /path/to/project --once \
+  --request-token-tap-upstream https://chatgpt.com/backend-api/codex
+
+# OPENAI_API_KEY login
+codexscope monitor -C /path/to/project --once \
+  --request-token-tap-upstream https://api.openai.com/v1
+```
+
+When enabled, the monitor uses an HTTP-only Responses provider for that child
+App Server, disables request compression, and mirrors the original provider
+base path through `127.0.0.1`. Authorization headers are forwarded but neither
+credentials nor request/response bodies are persisted by the relay; the normal
+CodexScope app-server capture privacy rules remain unchanged. The live estimate
+tokenizes instructions, complete input/history items, tool schemas, stored
+prompt references, and output schemas with the resolved model tokenizer. The
+dashboard shows the per-component counts. Raw
+`response.function_call_arguments.delta` events are also folded into the
+model-output lower bound; shell stdout and other local tool results remain next
+request input, not current model output.
+
+This remains an estimate until the provider reports final usage. Provider
+message framing and hidden reasoning are learned from estimate-to-official
+residuals. Requests containing images, audio, files, `previous_response_id`, a
+conversation reference, or a stored prompt reference are explicitly marked
+partial. Calibration is isolated by observation quality so a partial request
+cannot skew a later complete/tokenized request. The relay connects directly to
+the supplied upstream and currently does not apply `HTTP_PROXY`/`HTTPS_PROXY`;
+leave the option disabled on networks that require such a proxy.
+
+Optional historical (not live) daily/monthly totals via
+[ccusage](https://github.com/ccusage/ccusage):
+
+```bash
+codexscope usage-history daily
+codexscope usage-history session --json
+```
+
 ## Interactive monitoring (recommended)
 
 Interactive monitoring keeps the normal Codex terminal UI in one terminal while
@@ -515,6 +731,8 @@ run-a/
 ├── enriched.json                 function/test/semantic annotations
 ├── provenance_graph.json         attributed nodes and confidence-scored edges
 ├── summary.json                  run-level diagnostic metrics
+├── live_status.json              bounded live dashboard snapshot and trend
+├── token_reconciliation_history.json full estimate-to-exact calibration history
 └── timeline.html                 unified standalone observability report
 ```
 
