@@ -117,7 +117,7 @@
 <body>
   <main class="shell">
     <header class="topbar">
-      <div><h1>CodexScope 实时监控</h1><p>Token · 工具 · 审批 · estimate → exact</p></div>
+      <div><h1>CodexScope 实时监控</h1><p>Token · 工具 · 审批 · estimate → Provider Usage</p></div>
       <div class="connection"><span class="dot" id="connection-dot"></span><span id="connection-text">连接中</span></div>
     </header>
     <div class="error" id="error-banner"></div>
@@ -145,8 +145,18 @@
       <article class="metric"><div class="label">当前上下文</div><div class="metric-value green" id="context-value">—</div><div class="metric-sub mono" id="context-detail">—</div><div class="meter"><span id="context-progress"></span></div></article>
     </section>
 
+    <section class="panel section" id="multimodal-panel" hidden>
+      <div class="section-head"><div><h2>PDF / 多模态输入</h2><div class="section-help">完整输入由供应商预检；多模态 token 是“完整请求 − 纯文本请求”的差分值。</div></div><span class="quality" id="multimodal-quality">本地估算</span></div>
+      <div class="reconciliation">
+        <div class="mini-card"><span class="label">输入构成</span><strong id="multimodal-counts">—</strong></div>
+        <div class="mini-card"><span class="label">完整输入</span><strong id="multimodal-total">—</strong></div>
+        <div class="mini-card"><span class="label">纯文本基线</span><strong id="multimodal-text">—</strong></div>
+        <div class="mini-card"><span class="label">多模态差分</span><strong id="multimodal-derived">—</strong><span class="section-help mono" id="multimodal-latency">—</span></div>
+      </div>
+    </section>
+
     <section class="panel section">
-      <div class="trend-head"><div><h2>Token 时间线</h2><div class="section-help">服务端持久化采样；刷新页面仍保留，工具竖线和 slice 边界与 Token 共用时间轴。</div></div><div class="legend"><span>p50</span><span class="range">p50–p90</span><span class="lower">可见下界</span><span class="exact">官方值</span></div></div>
+      <div class="trend-head"><div><h2>Token 时间线</h2><div class="section-help">服务端持久化采样；刷新页面仍保留，工具竖线和 slice 边界与 Token 共用时间轴。</div></div><div class="legend"><span>p50</span><span class="range">p50–p90</span><span class="lower">可见下界</span><span class="exact">Provider 完成值</span></div></div>
       <div class="chart-wrap"><svg id="token-chart" viewBox="0 0 960 270" preserveAspectRatio="none" role="img" aria-label="Token 历史趋势"></svg><div class="chart-empty" id="chart-empty">等待 Token 历史</div></div>
       <div class="chart-foot"><span id="chart-range">—</span><span id="chart-points">—</span></div>
       <div class="reconciliation">
@@ -156,8 +166,8 @@
         <div class="mini-card"><span class="label">p50 平均偏差</span><strong id="recon-bias">—</strong></div>
       </div>
       <div class="chart-wrap calibration-chart"><svg id="recon-chart" viewBox="0 0 960 190" preserveAspectRatio="none" role="img" aria-label="估算误差分布"></svg><div class="chart-empty" id="recon-chart-empty">等待校准样本</div></div>
-      <div class="chart-foot"><span>误差率：估算 − 官方；负值表示低估</span><span><span class="brand">p50</span> · <span class="violet">p90</span> · 绿/红点表示区间命中/未命中</span></div>
-      <div class="table-wrap" id="recon-table-wrap" hidden><table><thead><tr><th>Slice / Turn</th><th>官方输出</th><th>p50 / 误差</th><th>p90 / 误差</th><th>区间命中</th><th>耗时</th></tr></thead><tbody id="recon-table"></tbody></table></div>
+      <div class="chart-foot"><span>误差率：估算 − Provider 完成值；负值表示低估</span><span><span class="brand">p50</span> · <span class="violet">p90</span> · 绿/红点表示区间命中/未命中</span></div>
+      <div class="table-wrap" id="recon-table-wrap" hidden><table><thead><tr><th>Slice / Turn</th><th>Provider 输出</th><th>p50 / 误差</th><th>p90 / 误差</th><th>区间命中</th><th>耗时</th></tr></thead><tbody id="recon-table"></tbody></table></div>
     </section>
 
     <section class="panel section">
@@ -221,7 +231,7 @@
         return ["online","服务可达 · 等待监控"];
       }
 
-      function setQuality(active,hasExact) { const badge=byId("quality-badge"); badge.className=active?"quality estimated":hasExact?"quality exact":"quality"; badge.textContent=active?"实时估算":hasExact?"官方结算":"等待"; }
+      function setQuality(active,hasExact) { const badge=byId("quality-badge"); badge.className=active?"quality estimated":hasExact?"quality exact":"quality"; badge.textContent=active?"实时估算":hasExact?"Provider 完成值":"等待"; }
       function renderSummary(payload) {
         const inflight=payload.inflight_token_estimate||{}, usage=payload.token_usage||{}, total=usage.total||{}, last=usage.last||{}, accounting=payload.token_accounting||{};
         const active=inflight.active===true, exactTotal=number(total.total_tokens??total.totalTokens), exactInput=number(total.input_tokens??total.inputTokens), exactCached=number(total.cached_input_tokens??total.cachedInputTokens), exactOutput=number(total.output_tokens??total.outputTokens), exactReasoning=number(total.reasoning_output_tokens??total.reasoningOutputTokens);
@@ -229,7 +239,8 @@
         const observedText=number(inflight.output_text_tokens_observed), observedToolArguments=number(inflight.output_tool_argument_tokens_observed), outputParts=[];
         if(observedText!==null)outputParts.push(`文本 ${tokens(observedText)}`); if(observedToolArguments!==null)outputParts.push(`工具参数 ${tokens(observedToolArguments)}`); if(active)outputParts.push(inflight.output_source||"可见下界");
         const inputComponents=inflight.input_request_component_tokens||{}, inputParts=[], inputComponentNames={instructions:"指令",input:"上下文",tools:"工具 schema",prompt:"Prompt",messages:"消息",functions:"函数 schema",output_format:"输出 schema"};
-        for(const [key,label] of Object.entries(inputComponentNames)){const count=number(inputComponents[key]);if(count!==null)inputParts.push(`${label} ${tokens(count)}`);} if(inflight.input_request_context_complete===false)inputParts.push("含非文本/远端上下文，下界");
+        const modalityData=active?inflight:(inflight.last_reconciliation||{}), modalityCounts=modalityData.input_modality_counts||{}, modalityParts=[], modalityNames={pdf:"PDF",file:"文件",image:"图片",audio:"音频"};
+        for(const [key,label] of Object.entries(inputComponentNames)){const count=number(inputComponents[key]);if(count!==null)inputParts.push(`${label} ${tokens(count)}`);} for(const [key,label] of Object.entries(modalityNames)){const count=number(modalityCounts[key]);if(count)modalityParts.push(`${label} ${integer(count)}`);} if(inflight.input_quality==="provider_exact_preflight")inputParts.push("Provider 预检总量");else if(inflight.input_request_context_complete===false)inputParts.push("含非文本/远端上下文，部分估算");
         const uncachedInput=number(accounting.uncached_input_tokens)??(exactInput!==null&&exactCached!==null?Math.max(0,exactInput-exactCached):null), uncachedPlusOutput=number(accounting.uncached_input_plus_output_tokens)??(uncachedInput!==null&&exactOutput!==null?uncachedInput+exactOutput:null), cacheHit=number(accounting.cache_hit_pct)??(exactInput?100*(exactCached??0)/exactInput:null), reasoningShare=number(accounting.reasoning_output_pct)??(exactOutput?100*(exactReasoning??0)/exactOutput:null);
         setQuality(active,exactTotal!==null);
         const value=byId("token-value"); value.replaceChildren();
@@ -237,13 +248,14 @@
         if (active) { const current50=p50===null?null:Math.max(0,p50-(baseline??0)), current90=p90===null?null:Math.max(0,p90-(baseline??0)); text("token-meta",`${baseline===null?"":`已结算 ${integer(baseline)} · `}本次 ~${current50===current90?integer(current50):`${integer(current50)}–${integer(current90)}`}`); }
         else if (exactTotal!==null) text("token-meta",`provider ${integer(exactTotal)} · 非缓存+输出 ${integer(uncachedPlusOutput)}`); else text("token-meta",null);
         text("activity",activityNames[payload.activity]||payload.activity); text("model",payload.model); text("turn",payload.turn_id);
-        text("input-label",active?"本次输入估算":"会话输入"); text("input-value",tokens(active?inflight.input_tokens_estimated:exactInput)); text("input-sub",active?[inflight.input_source||"估算",...inputParts].join(" · "):`其中缓存 ${tokens(exactCached)}`);
-        text("output-label",active?"本次模型输出下界":"会话输出"); text("output-value",tokens(active?inflight.output_tokens_observed:exactOutput)); text("output-sub",active?outputParts.join(" · "):"官方累计");
+        text("input-label",active?(inflight.input_quality==="provider_exact_preflight"?"本次输入预检":"本次输入估算"):"会话输入"); text("input-value",tokens(active?inflight.input_tokens_estimated:exactInput)); text("input-sub",active?[inflight.input_source||"估算",...modalityParts,...inputParts].join(" · "):`其中缓存 ${tokens(exactCached)}`);
+        text("output-label",active?"本次模型输出下界":"会话输出"); text("output-value",tokens(active?inflight.output_tokens_observed:exactOutput)); text("output-sub",active?outputParts.join(" · "):"Provider 完成累计");
         text("cached-value",tokens(exactCached)); text("cached-sub",cacheHit==null?null:`输入缓存率 ${Number(cacheHit).toFixed(1)}%`);
         text("reasoning-value",tokens(exactReasoning)); text("reasoning-sub",reasoningShare==null?null:`占输出 ${Number(reasoningShare).toFixed(1)}%`);
         text("uncached-value",tokens(uncachedPlusOutput));
         const windowSize=number(payload.context_window), contextTokens=number(payload.context_used_tokens)??(active?number(inflight.live_tokens_likely_p90):number(last.total_tokens??last.totalTokens)), contextPct=windowSize&&contextTokens!==null?contextTokens/windowSize*100:number(payload.context_used_pct);
         text("context-value",contextPct===null?null:`${active?"~":""}${contextPct.toFixed(1)}%`); text("context-detail",contextTokens===null||windowSize===null?null:`${tokens(contextTokens)} / ${tokens(windowSize)}`); byId("context-progress").style.width=contextPct===null?"0":`${Math.min(100,contextPct).toFixed(2)}%`;
+        const multimodalPanel=byId("multimodal-panel"),hasMultimodal=modalityParts.length>0,providerExact=(active?inflight.input_quality==="provider_exact_preflight":modalityData.input_estimate_source==="provider_preflight_exact"),providerStatus=modalityData.input_provider_count_status,multimodalQuality=byId("multimodal-quality"),latency=number(modalityData.input_provider_count_latency_ms),preflightTotal=active?inflight.input_preflight_tokens_raw:modalityData.preflight_input_tokens;multimodalPanel.hidden=!hasMultimodal;if(hasMultimodal){multimodalQuality.className=providerExact?"quality exact":"quality estimated";multimodalQuality.textContent=providerExact?"Provider 预检总量":providerStatus==="unavailable"?"预检不可用 · 本地估算":providerStatus==="unsupported"?"当前端点不支持":"等待供应商预检";text("multimodal-counts",modalityParts.join(" · "));text("multimodal-total",tokens(providerExact?preflightTotal:(active?inflight.input_tokens_estimated:preflightTotal)));text("multimodal-text",tokens(modalityData.input_text_tokens_exact));text("multimodal-derived",tokens(modalityData.input_multimodal_tokens_derived));text("multimodal-latency",latency===null?(providerExact?"等待差分计数":"本地文本估算"):`预检 ${Math.round(latency).toLocaleString("zh-CN")} ms`);}
       }
 
       function svgNode(name,attrs={}) { const node=document.createElementNS(SVG_NS,name); for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,String(value)); return node; }
@@ -270,7 +282,7 @@
         const p50=rows.map(row=>[x(Number(row.recorded_at)),y(pick(row,"session_tokens_likely_p50","exact_total_tokens"))]), p90=rows.map(row=>[x(Number(row.recorded_at)),y(pick(row,"session_tokens_likely_p90","session_tokens_likely_p50"))]), lower=rows.map(row=>[x(Number(row.recorded_at)),y(pick(row,"session_tokens_lower_bound","exact_total_tokens"))]);
         const path=coords=>coords.map(([px,py],i)=>`${i?"L":"M"}${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
         const band=`${path(p90)} ${[...p50].reverse().map(([px,py])=>`L${px.toFixed(1)},${py.toFixed(1)}`).join(" ")} Z`; svg.append(svgNode("path",{d:band,fill:"rgba(34,86,216,.14)"})); svg.append(svgNode("path",{d:path(lower),fill:"none",stroke:"#6d3ac1","stroke-width":1.5,"stroke-dasharray":"5 4"})); svg.append(svgNode("path",{d:path(p50),fill:"none",stroke:"#2256d8","stroke-width":2.3,"vector-effect":"non-scaling-stroke"}));
-        let lastSlice=null; for(const row of rows){const px=x(Number(row.recorded_at)); if(row.slice_index!=null&&row.slice_index!==lastSlice){svg.append(svgNode("line",{x1:px,y1:T,x2:px,y2:H-B,stroke:"#aab8d2","stroke-width":1,"stroke-dasharray":"2 5"}));const lab=svgNode("text",{x:px+3,y:T+10,fill:"#64748b","font-size":9});lab.textContent=`S${row.slice_index}`;svg.append(lab);lastSlice=row.slice_index;} const exact=number(row.exact_total_tokens);if(row.quality==="exact"&&exact!==null){const circle=svgNode("circle",{cx:px,cy:y(exact),r:3.2,fill:"#087443"});const title=svgNode("title");title.textContent=`${timeLabel(row.recorded_at)} · 官方 ${integer(exact)}`;circle.append(title);svg.append(circle);}}
+        let lastSlice=null; for(const row of rows){const px=x(Number(row.recorded_at)); if(row.slice_index!=null&&row.slice_index!==lastSlice){svg.append(svgNode("line",{x1:px,y1:T,x2:px,y2:H-B,stroke:"#aab8d2","stroke-width":1,"stroke-dasharray":"2 5"}));const lab=svgNode("text",{x:px+3,y:T+10,fill:"#64748b","font-size":9});lab.textContent=`S${row.slice_index}`;svg.append(lab);lastSlice=row.slice_index;} const exact=number(row.exact_total_tokens);if(row.quality==="exact"&&exact!==null){const circle=svgNode("circle",{cx:px,cy:y(exact),r:3.2,fill:"#087443"});const title=svgNode("title");title.textContent=`${timeLabel(row.recorded_at)} · Provider ${integer(exact)}`;circle.append(title);svg.append(circle);}}
         const tools=payload.tool_usage?.recent||[]; for(const tool of tools){const started=number(tool.started_at);if(started===null||started<minT||started>maxT)continue;const px=x(started);const line=svgNode("line",{x1:px,y1:T,x2:px,y2:H-B,stroke:toolState(tool)==="failed"?"#b42318":"#087c9c","stroke-width":1,opacity:.45});const title=svgNode("title");title.textContent=`${toolNames[tool.type]||tool.type} · ${tool.summary||tool.command||""}`;line.append(title);svg.append(line);}
         const startLabel=svgNode("text",{x:L,y:H-12,fill:"#64748b","font-size":10});startLabel.textContent=timeLabel(minT);svg.append(startLabel);const endLabel=svgNode("text",{x:W-R,y:H-12,"text-anchor":"end",fill:"#64748b","font-size":10});endLabel.textContent=timeLabel(maxT);svg.append(endLabel);
         text("chart-range",`${timeLabel(minT)} – ${timeLabel(maxT)}`); text("chart-points",`${integer(trendRows(payload).length)} 个持久化采样 · 当前绘制 ${integer(rows.length)}`);

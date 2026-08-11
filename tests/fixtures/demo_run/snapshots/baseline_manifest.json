@@ -1,0 +1,14 @@
+{
+  "git_head": "30d4b25df1da5a7b0d8d9cb4dc694eb6fbd6fbe7",
+  "file_count": 1,
+  "files": [
+    {
+      "path": "main.py",
+      "mode": "100644",
+      "git_blob": "c5d726b79b136987603f4fa1f06e5a2e5cb5c39a",
+      "sha256": "3781b31e682514227ba5b1df40d14f3f766715d0cd16786df06c29439a25fa0b",
+      "kind": "regular",
+      "snapshot": "baseline/main.py"
+    }
+  ]
+}

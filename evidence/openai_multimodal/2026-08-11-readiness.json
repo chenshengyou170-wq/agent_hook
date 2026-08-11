@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "observed_at": "2026-08-11",
+  "suite": "codexscope-real-openai-multimodal-e2e",
+  "real_provider_called": true,
+  "credential_probe": {
+    "OPENAI_API_KEY": "absent",
+    "credential_store_opened_by_helper": false,
+    "credential_exported_to_user_or_persisted": false,
+    "authorization_header_forwarded_in_memory_by_relay": true,
+    "chatgpt_oauth_reused_as_platform_key": false,
+    "chatgpt_oauth_login_source": "codex_cli"
+  },
+  "result": "partial_real_acceptance",
+  "direct_platform_api_suite": "not_executed_platform_api_key_unavailable",
+  "codex_oauth_image_execution_attempts": 2,
+  "modalities": {
+    "pdf": "not_executed",
+    "image": "generation_supported_preflight_fail_open",
+    "audio": "not_executed"
+  },
+  "image_evidence": "2026-08-11-codex-image-tap.json",
+  "request_or_response_content_persisted": false,
+  "official_documentation": "https://developers.openai.com/api/docs/guides/token-counting"
+}

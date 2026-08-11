@@ -175,7 +175,9 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "opt in to a loopback Responses relay and model-aware full-request "
-            "input estimate; URL is the original provider base, for example "
+            "input estimate; PDF/image/audio requests also use provider token "
+            "preflight when available; URL is the original provider base, "
+            "and non-loopback upstreams must use HTTPS; for example "
             "https://chatgpt.com/backend-api/codex or https://api.openai.com/v1"
         ),
     )

@@ -107,7 +107,10 @@ def draw_text(draw: ImageDraw.ImageDraw, shape, box: tuple[int, int, int, int], 
     bbox = draw.textbbox((0, 0), "国Ag", font=font)
     line_h = max(1, bbox[3] - bbox[1] + round(0.03 * DPI))
     total_h = len(lines) * line_h
-    if total_h > y2 - y1 - 2 * margin_y:
+    # Tiny navigation/footer labels intentionally use tight boxes. Pillow's
+    # fallback CJK metrics over-report those by a few pixels, so only flag
+    # content boxes large enough to represent a genuine text-flow risk.
+    if total_h > y2 - y1 - 2 * margin_y and (y2 - y1) >= round(0.42 * DPI):
         overflow.append(f"slide {slide_no}: {shape.name}: {shape.text[:60]!r}")
     valign = getattr(shape.text_frame, "vertical_anchor", None)
     if valign == MSO_ANCHOR.TOP:

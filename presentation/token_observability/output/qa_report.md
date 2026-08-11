@@ -1,58 +1,57 @@
-# QA report — CodexScope Token observability deck
+# PPTX Quality Audit
 
-## Creation status
+- File: `presentation/token_observability/output/final_presentation_cn.pptx`
+- Slides: 12
+- Embedded media: 1
+- Notes slides: 12
+- Findings: high=0, medium=1, low=40
 
-- PPTX created successfully: `final_presentation_cn.pptx`
-- Slide count: 9
-- Format: 16:9 (13.333 × 7.5 in)
-- Speaker notes: 9/9 slides
-- Embedded media: one user-provided university logo on the cover
-- All technical diagrams are editable PowerPoint-native shapes
+## Findings
 
-## Style adaptation
+| Severity | Slide | Code | Message |
+|---|---:|---|---|
+| medium | 1 | `small_evidence_image` | Image occupies only 5.0% of slide area; main evidence may be unreadable |
+| low | 2 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (5.8 pt apart) |
+| low | 2 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (5.8 pt apart) |
+| low | 2 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (5.8 pt apart) |
+| low | 2 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.2 pt apart) |
+| low | 3 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (7.2 pt apart) |
+| low | 3 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.2 pt apart) |
+| low | 3 | `alignment_near_miss` | Two objects have top-edge near-miss alignment (5.0 pt apart) |
+| low | 4 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (5.0 pt apart) |
+| low | 4 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.2 pt apart) |
+| low | 4 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.2 pt apart) |
+| low | 4 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.2 pt apart) |
+| low | 5 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.9 pt apart) |
+| low | 5 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (5.0 pt apart) |
+| low | 5 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.9 pt apart) |
+| low | 5 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.9 pt apart) |
+| low | 6 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (7.9 pt apart) |
+| low | 6 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (3.6 pt apart) |
+| low | 6 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (3.6 pt apart) |
+| low | 6 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.2 pt apart) |
+| low | 7 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (7.9 pt apart) |
+| low | 7 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.9 pt apart) |
+| low | 7 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.9 pt apart) |
+| low | 7 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.9 pt apart) |
+| low | 8 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (7.2 pt apart) |
+| low | 8 | `alignment_near_miss` | Two objects have top-edge near-miss alignment (5.8 pt apart) |
+| low | 8 | `alignment_near_miss` | Two objects have top-edge near-miss alignment (5.8 pt apart) |
+| low | 8 | `alignment_near_miss` | Two objects have top-edge near-miss alignment (6.5 pt apart) |
+| low | 9 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.2 pt apart) |
+| low | 9 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (3.6 pt apart) |
+| low | 9 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.9 pt apart) |
+| low | 9 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (2.9 pt apart) |
+| low | 10 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (7.2 pt apart) |
+| low | 10 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (7.2 pt apart) |
+| low | 10 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (7.2 pt apart) |
+| low | 10 | `alignment_near_miss` | Two objects have top-edge near-miss alignment (5.0 pt apart) |
+| low | 11 | `alignment_near_miss` | Two objects have top-edge near-miss alignment (5.0 pt apart) |
+| low | 12 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (5.8 pt apart) |
+| low | 12 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (5.8 pt apart) |
+| low | 12 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (5.8 pt apart) |
+| low | 12 | `alignment_near_miss` | Two objects have left-edge near-miss alignment (5.8 pt apart) |
 
-- Adapted from the user-provided science-camp deck: white canvas, cobalt
-  `#0E3DBC`, OPPOSans typography, compact top navigation, thin gray rules,
-  restrained light fields, and conclusion-style titles.
-- No external scientific figures or fabricated benchmark values were added.
+## Scope
 
-## Self-review defects and corrections
-
-### High
-
-- None.
-
-### Medium
-
-- Initial preview found a wrapped header label, an overly long process label,
-  and an incomplete feedback arrow on slide 8. All three were corrected.
-- The audit flags the cover logo as `small_evidence_image`. This is a decorative
-  identity mark rather than evidence; it is legible in the rendered preview and
-  intentionally does not compete with the title.
-
-### Low
-
-- The XML audit reports near-miss alignments caused primarily by intentional
-  text insets and compact label placement inside larger shapes. The visual
-  contact sheet shows no accidental drift or detached annotations.
-
-## Text and layout checks
-
-- Reopened successfully with `python-pptx`.
-- No shape exceeds the slide canvas.
-- No unresolved high-severity audit finding.
-- No placeholder text or fabricated numeric result.
-- Cached Input and Reasoning Output are presented as subsets, preventing double
-  counting.
-- Estimate and Official Usage are explicitly separated; the deck includes
-  `estimate_not_billable = true`.
-
-## Verification
-
-- PPTX ZIP integrity: passed (`unzip -t`).
-- Nature paper2ppt XML audit: high=0, medium=1, low=31.
-- Lightweight rendered contact sheet inspected after revision.
-- LibreOffice/PowerPoint rendering was unavailable in this environment; the
-  preview is therefore a structural Python render rather than an Office-engine
-  render. A final font-substitution check in the presentation machine is
-  recommended because the reference deck uses OPPOSans without embedding it.
+This XML audit checks structural risk signals. It does not verify scientific correctness or replace rendered-slide visual inspection.

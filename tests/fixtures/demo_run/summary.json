@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.2",
+  "event_count": 45,
+  "commands": 5,
+  "file_change_events": 0,
+  "workspace_writes": 1,
+  "hash_scan_writes": 1,
+  "workspace_observed_changes": 0,
+  "function_reads": 2,
+  "function_modifications": 1,
+  "observed_function_modifications": 0,
+  "runtime_function_calls": 0,
+  "runtime_incomplete_calls": 0,
+  "runtime_processes": 0,
+  "runtime_threads": 0,
+  "unique_executed_functions": 0,
+  "test_transitions": 0,
+  "attempted_file_changes": 0,
+  "token_usage": {
+    "updates": 0,
+    "valid_updates": 0,
+    "invalid_updates": 0,
+    "latest_by_thread": [],
+    "aggregate_total": null,
+    "aggregate_semantics": "sum_of_latest_cumulative_total_per_thread"
+  },
+  "file_audit": {
+    "raw": {
+      "raw_records": 0,
+      "valid_records": 0,
+      "invalid_records": 0,
+      "operation_counts": {},
+      "unique_paths": 0,
+      "queue_overflows": 0,
+      "limit_reached_records": 0,
+      "watch_limit_records": 0,
+      "watch_error_records": 0,
+      "gap_records": 0,
+      "synthetic_records": 0
+    },
+    "correlation": {
+      "events": 0,
+      "correlated_unique_tool_window": 0,
+      "ambiguous_overlapping_tool_windows": 0,
+      "outside_tool_windows": 0,
+      "non_path_events": 0,
+      "synthetic_discoveries_not_correlated": 0
+    },
+    "collector": {},
+    "filesystem_reconciliations": 0,
+    "unattributed_workspace_changes": 0,
+    "observed_workspace_changes": 0,
+    "concurrent_boundary_reconciliations": 0
+  },
+  "os_audit": {
+    "raw": {
+      "raw_records": 0,
+      "valid_records": 0,
+      "invalid_records": 0,
+      "syscalls": 0,
+      "syscall_counts": {},
+      "category_counts": {},
+      "access_counts": {},
+      "processes": 0,
+      "reads": 0,
+      "writes": 0,
+      "network": 0,
+      "failed": 0,
+      "read_records": 0,
+      "write_records": 0,
+      "network_records": 0,
+      "failed_records": 0,
+      "gap_records": 0
+    },
+    "correlation": {
+      "events": 0,
+      "correlated_unique_tool_window": 0,
+      "ambiguous_overlapping_tool_windows": 0,
+      "outside_tool_windows": 0,
+      "diagnostic_or_unscoped_records": 0
+    },
+    "filesystem_correlation": {
+      "matched_unique_write_syscall": 0,
+      "ambiguous_write_syscalls": 0,
+      "unmatched_filesystem_events": 0,
+      "tolerance_ns": 500000000
+    },
+    "collector": {
+      "status": "disabled"
+    }
+  }
+}

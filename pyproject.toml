@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 proxy = ["tiktoken>=0.13,<1"]
+report = ["reportlab>=3.5,<5"]
 test = ["pytest>=8,<10"]
 
 [project.scripts]
@@ -35,4 +36,9 @@ codexscope = [
   "policies/*.json",
   "runtime/*.c",
   "runtime/*.h",
+]
+
+[tool.pytest.ini_options]
+markers = [
+  "external: explicitly enabled tests that call an external provider and may incur cost",
 ]

@@ -1182,9 +1182,12 @@ async def _monitor_codex_locked(
             "request_body_persistence": False,
             "credential_persistence": False,
             "bind_host": "127.0.0.1",
+            "multimodal_provider_preflight": "parallel_best_effort",
+            "multimodal_breakdown": "provider_differential",
             "limitations": [
                 "provider_final_usage_remains_authoritative",
-                "non_text_and_remote_context_are_partial",
+                "multimodal_is_partial_when_provider_count_is_unavailable",
+                "modality_breakdown_is_derived_not_provider_itemized",
                 "direct_upstream_connection_does_not_apply_system_proxy",
             ],
         },
@@ -1775,7 +1778,9 @@ async def _monitor_codex_locked(
 
     def apply_request_input_estimate(observation: RequestInputEstimate) -> None:
         tokenizer_backed = "tokenizer" in observation.tokenizer_source
-        if not observation.context_complete:
+        if observation.source == "provider_preflight_exact":
+            source = "provider_preflight_exact"
+        elif not observation.context_complete:
             source = "request_body_partial"
         elif tokenizer_backed:
             source = "request_body_tokenized"
@@ -1788,6 +1793,12 @@ async def _monitor_codex_locked(
             tokenizer_source=observation.tokenizer_source,
             component_tokens=observation.component_tokens,
             context_complete=observation.context_complete,
+            request_id=observation.request_id,
+            modality_counts=observation.modality_counts,
+            text_input_tokens=observation.text_input_tokens,
+            multimodal_input_tokens=observation.multimodal_input_tokens,
+            provider_count_latency_ms=observation.provider_count_latency_ms,
+            provider_count_status=observation.provider_count_status,
         )
         if not changed:
             return

@@ -216,15 +216,19 @@ The same payload is written to `<run-dir>/live_status.json` for other tools.
 Its `inflight_token_estimate` object includes observed input/output, separate
 text/tool-argument output counts, p50/p90 ranges, liveness, and tokenizer
 source. Bounded dashboard histories live in
-`token_trend` and `token_reconciliation.history`; the complete calibration
+`token_trend` and `token_reconciliation.history`; the complete reconciliation
 series is atomically persisted in `token_reconciliation_history.json`, and
 aggregate error/coverage metrics are in `token_reconciliation.summary`. Prompt
 and response text are not copied into these objects.
 
 Install the tokenizer extra for model-aware local counts (`pip install -e
 '.[proxy]'`). Without it, CodexScope stays functional but explicitly reports a
-lower-quality character heuristic. Provider-hidden reasoning remains calibrated
-and estimated until official completed usage arrives.
+lower-quality character heuristic. The hidden/formatting interval cold-starts
+from seven built-in demo residuals and is updated only in the current monitor
+process by tokenizer- or logprob-backed completed calls. It is not yet bucketed
+by provider/model/reasoning/tool mode, is not persisted across runs, and must
+not be interpreted as measured reasoning tokens. Provider-reported completed
+usage remains the reconciliation endpoint.
 
 ### Optional request-boundary token tap
 
@@ -255,14 +259,30 @@ dashboard shows the per-component counts. Raw
 model-output lower bound; shell stdout and other local tool results remain next
 request input, not current model output.
 
-This remains an estimate until the provider reports final usage. Provider
-message framing and hidden reasoning are learned from estimate-to-official
-residuals. Requests containing images, audio, files, `previous_response_id`, a
-conversation reference, or a stored prompt reference are explicitly marked
-partial. Calibration is isolated by observation quality so a partial request
-cannot skew a later complete/tokenized request. The relay connects directly to
-the supplied upstream and currently does not apply `HTTP_PROXY`/`HTTPS_PROXY`;
-leave the option disabled on networks that require such a proxy.
+Visible output and hidden/formatting residuals remain estimates until the
+provider reports final usage. For a Responses request containing images,
+audio, or files, the
+relay also calls the same upstream's
+[`/responses/input_tokens`](https://developers.openai.com/api/docs/guides/token-counting)
+endpoint in
+parallel. A successful count upgrades the live input total to the
+provider-reported preflight value;
+a second count with multimodal blocks removed provides a derived
+`full - text-only` multimodal breakdown. The dashboard labels that breakdown as
+derived because the provider returns a total rather than per-file token counts.
+
+If the upstream does not expose the count endpoint, the original generation
+continues unchanged and the dashboard keeps the local text/structure estimate. Remote
+context references are likewise partial unless provider counting succeeds.
+Count requests reuse the original authorization only against the configured
+upstream origin; credentials and request bodies are not persisted. A PDF may be
+sent once for counting and once for generation, so base64 file inputs add
+network traffic. Calibration is isolated by observation quality, and provider
+preflight totals are never residual-calibrated. The relay connects directly to the
+supplied upstream and currently does not apply `HTTP_PROXY`/`HTTPS_PROXY`; leave
+the option disabled on networks that require such a proxy. Non-loopback
+upstreams must use HTTPS; plain HTTP is accepted only for an explicit loopback
+address used by local tests.
 
 Optional historical (not live) daily/monthly totals via
 [ccusage](https://github.com/ccusage/ccusage):
@@ -856,6 +876,38 @@ python3.11 -m pytest -q
 python3.11 -m compileall -q src tests
 codex app-server generate-json-schema --out /tmp/codexscope-schema
 ```
+
+The real OpenAI PDF/image/audio acceptance suite is deliberately excluded from
+the default command because it uses an external API and can incur cost. Run it
+only with an API key and an explicit opt-in:
+
+```bash
+CODEXSCOPE_RUN_OPENAI_E2E=1 \
+  OPENAI_API_KEY="$OPENAI_API_KEY" \
+  python3.11 -m pytest -q tests/test_openai_multimodal_e2e.py
+```
+
+It writes status/token-only evidence to
+`artifacts/openai_multimodal_e2e.json` and never writes credentials, request
+bodies, or model output. A schema/model/modality rejection is recorded as a
+negative compatibility result; authentication, authorization, quota/rate-limit,
+transport, and 5xx failures fail the acceptance run. See
+[`evidence/openai_multimodal/README.md`](evidence/openai_multimodal/README.md)
+for the acceptance matrix and interpretation rules.
+
+An image-only acceptance can instead reuse an existing ChatGPT-logged-in Codex
+CLI without opening its credential store or exporting a token:
+
+```bash
+.venv/bin/python scripts/run_codex_image_tap_e2e.py \
+  --image doc/assets/os_audit_flow_ppt.png
+```
+
+That helper permits only the official ChatGPT Codex upstream, runs an ephemeral
+read-only `codex exec --image` session, and persists the same content-free
+numeric/status evidence. The local relay necessarily receives and forwards the
+Authorization header in memory; neither the helper nor the relay writes it to
+disk or exposes it to the user.
 
 Tests include a fake app-server and TUI. They cover the transparent Unix-socket
 gateway, multi-turn reconnects, approval round trips, the single-monitor lock,

@@ -1,0 +1,1806 @@
+{
+  "schema_version": "1.2",
+  "nodes": [
+    {
+      "id": "thread:a91e6d16f54ab7cd1bd4",
+      "type": "thread",
+      "label": "thread",
+      "status": "completed",
+      "seq": 1,
+      "timestamp_start_ns": 59911945326478,
+      "timestamp_end_ns": 59911945326478,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "turn-request:b0b4d02fa8a22ee7a44d",
+      "type": "turn_request",
+      "label": "turn/start",
+      "status": "completed",
+      "seq": 2,
+      "timestamp_start_ns": 59911952454256,
+      "timestamp_end_ns": 59911956400321,
+      "actor": "user",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "thread:0e26c997a53cdee3e8b4",
+      "type": "thread",
+      "label": "thread",
+      "status": "completed",
+      "seq": 3,
+      "timestamp_start_ns": 59912016855387,
+      "timestamp_end_ns": 59912016855387,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "type": "turn",
+      "label": "turn",
+      "status": "running",
+      "seq": 4,
+      "timestamp_start_ns": 59912017001938,
+      "timestamp_end_ns": 59912017001938,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:fa7ba42239b1df66b010",
+      "type": "hook",
+      "label": "SessionStart",
+      "status": "completed",
+      "seq": 5,
+      "timestamp_start_ns": 59912021355406,
+      "timestamp_end_ns": 59912060088680,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "SessionStart",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:ad90716b66a1a6b84691",
+      "type": "hook_input",
+      "label": "SessionStart",
+      "status": "completed",
+      "seq": 6,
+      "timestamp_start_ns": 59912054761734,
+      "timestamp_end_ns": 59912054761734,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "SessionStart",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:30fbaac2ae940059d0a7",
+      "type": "hook",
+      "label": "UserPromptSubmit",
+      "status": "completed",
+      "seq": 7,
+      "timestamp_start_ns": 59912060349949,
+      "timestamp_end_ns": 59912097988645,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "UserPromptSubmit",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:b28327110e3e50b957f5",
+      "type": "hook_input",
+      "label": "UserPromptSubmit",
+      "status": "completed",
+      "seq": 8,
+      "timestamp_start_ns": 59912092287559,
+      "timestamp_end_ns": 59912092287559,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "UserPromptSubmit",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:019f739e-43ce-70b0-9315-c7d9e47fb659",
+      "type": "user_message",
+      "label": "user_message",
+      "status": "completed",
+      "seq": 9,
+      "timestamp_start_ns": 59912098257209,
+      "timestamp_end_ns": 59912098407735,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:rs_9171d13bb1484c8080c98eceb5556645",
+      "type": "reasoning",
+      "label": "reasoning",
+      "status": "completed",
+      "seq": 10,
+      "timestamp_start_ns": 59914734582826,
+      "timestamp_end_ns": 59915512429765,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:341c9bcb810708a47b11",
+      "type": "hook",
+      "label": "PreToolUse",
+      "status": "completed",
+      "seq": 11,
+      "timestamp_start_ns": 59915521072989,
+      "timestamp_end_ns": 59915572748880,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "PreToolUse",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:fed76110b2ba59db138d",
+      "type": "hook_input",
+      "label": "PreToolUse",
+      "status": "completed",
+      "seq": 12,
+      "timestamp_start_ns": 59915557259586,
+      "timestamp_end_ns": 59915557259586,
+      "actor": "main_agent",
+      "tool_use_id": "tool_HEVloJi1nBtnsUXbOPyQe824",
+      "hook_event_name": "PreToolUse",
+      "related_event_id": "item:tool_HEVloJi1nBtnsUXbOPyQe824",
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:tool_HEVloJi1nBtnsUXbOPyQe824",
+      "type": "command_execution",
+      "label": "/usr/bin/zsh -lc 'find . -maxdepth 3 -type f -name \"*.py\" | head -20'",
+      "status": "completed",
+      "seq": 13,
+      "timestamp_start_ns": 59915634902649,
+      "timestamp_end_ns": 59915635731377,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:99484d96dd88083e8d22",
+      "type": "hook",
+      "label": "PostToolUse",
+      "status": "completed",
+      "seq": 14,
+      "timestamp_start_ns": 59915636707929,
+      "timestamp_end_ns": 59915683655086,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "PostToolUse",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:48ea1714f368902f62ef",
+      "type": "hook_input",
+      "label": "PostToolUse",
+      "status": "completed",
+      "seq": 15,
+      "timestamp_start_ns": 59915678332794,
+      "timestamp_end_ns": 59915678332794,
+      "actor": "main_agent",
+      "tool_use_id": "tool_HEVloJi1nBtnsUXbOPyQe824",
+      "hook_event_name": "PostToolUse",
+      "related_event_id": "item:tool_HEVloJi1nBtnsUXbOPyQe824",
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:rs_0ea5f3519a1e4895a29649f2dbbaea11",
+      "type": "reasoning",
+      "label": "reasoning",
+      "status": "completed",
+      "seq": 16,
+      "timestamp_start_ns": 59916853076374,
+      "timestamp_end_ns": 59917259551996,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:d9393f247e352a82c1f3",
+      "type": "hook",
+      "label": "PreToolUse",
+      "status": "completed",
+      "seq": 17,
+      "timestamp_start_ns": 59917268279804,
+      "timestamp_end_ns": 59917312493448,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "PreToolUse",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:b2bcd387b85dc621fc01",
+      "type": "hook_input",
+      "label": "PreToolUse",
+      "status": "completed",
+      "seq": 18,
+      "timestamp_start_ns": 59917304919098,
+      "timestamp_end_ns": 59917304919098,
+      "actor": "main_agent",
+      "tool_use_id": "tool_YSseztS7DHvtnB02svtvTXsY",
+      "hook_event_name": "PreToolUse",
+      "related_event_id": "item:tool_YSseztS7DHvtnB02svtvTXsY",
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:tool_YSseztS7DHvtnB02svtvTXsY",
+      "type": "command_execution",
+      "label": "/usr/bin/zsh -lc 'cat main.py'",
+      "status": "completed",
+      "seq": 19,
+      "timestamp_start_ns": 59917373600473,
+      "timestamp_end_ns": 59917374237181,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:baa354d2b79188d5939c",
+      "type": "hook",
+      "label": "PostToolUse",
+      "status": "completed",
+      "seq": 20,
+      "timestamp_start_ns": 59917374963383,
+      "timestamp_end_ns": 59917416155371,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "PostToolUse",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:fac34c7cacdac45707c4",
+      "type": "hook_input",
+      "label": "PostToolUse",
+      "status": "completed",
+      "seq": 21,
+      "timestamp_start_ns": 59917411008103,
+      "timestamp_end_ns": 59917411008103,
+      "actor": "main_agent",
+      "tool_use_id": "tool_YSseztS7DHvtnB02svtvTXsY",
+      "hook_event_name": "PostToolUse",
+      "related_event_id": "item:tool_YSseztS7DHvtnB02svtvTXsY",
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:rs_e405a1d8395e4faeae3e66d5ed5b7c02",
+      "type": "reasoning",
+      "label": "reasoning",
+      "status": "completed",
+      "seq": 22,
+      "timestamp_start_ns": 59918849691821,
+      "timestamp_end_ns": 59919982973919,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:8bcb059d6248ce6a3838",
+      "type": "hook",
+      "label": "PreToolUse",
+      "status": "completed",
+      "seq": 23,
+      "timestamp_start_ns": 59919991995584,
+      "timestamp_end_ns": 59920035293801,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "PreToolUse",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:6be0015daee0ed99fe39",
+      "type": "hook_input",
+      "label": "PreToolUse",
+      "status": "completed",
+      "seq": 24,
+      "timestamp_start_ns": 59920028161852,
+      "timestamp_end_ns": 59920028161852,
+      "actor": "main_agent",
+      "tool_use_id": "tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "hook_event_name": "PreToolUse",
+      "related_event_id": "item:tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "type": "command_execution",
+      "label": "/usr/bin/zsh -lc \"sed -i 's/return \\\"world\\\"/return \\\"hello world\\\"/' main.py\"",
+      "status": "completed",
+      "seq": 25,
+      "timestamp_start_ns": 59920096389772,
+      "timestamp_end_ns": 59920097126984,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:e12db1f9554719e2aae1",
+      "type": "hook",
+      "label": "PostToolUse",
+      "status": "completed",
+      "seq": 26,
+      "timestamp_start_ns": 59920097797556,
+      "timestamp_end_ns": 59920139474421,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "PostToolUse",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:1be5a996048a85db84f3",
+      "type": "hook_input",
+      "label": "PostToolUse",
+      "status": "completed",
+      "seq": 27,
+      "timestamp_start_ns": 59920133919486,
+      "timestamp_end_ns": 59920133919486,
+      "actor": "main_agent",
+      "tool_use_id": "tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "hook_event_name": "PostToolUse",
+      "related_event_id": "item:tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:rs_6f94702134f54d119c27040e0382df38",
+      "type": "reasoning",
+      "label": "reasoning",
+      "status": "completed",
+      "seq": 28,
+      "timestamp_start_ns": 59921449755407,
+      "timestamp_end_ns": 59922147629768,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:e218b11da8eb30ad1736",
+      "type": "hook",
+      "label": "PreToolUse",
+      "status": "completed",
+      "seq": 29,
+      "timestamp_start_ns": 59922156119545,
+      "timestamp_end_ns": 59922199147453,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "PreToolUse",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:22f0318de12d89fd5257",
+      "type": "hook_input",
+      "label": "PreToolUse",
+      "status": "completed",
+      "seq": 30,
+      "timestamp_start_ns": 59922191836164,
+      "timestamp_end_ns": 59922191836164,
+      "actor": "main_agent",
+      "tool_use_id": "tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "hook_event_name": "PreToolUse",
+      "related_event_id": "item:tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "type": "command_execution",
+      "label": "/usr/bin/zsh -lc 'cat main.py && echo \"---\" && python main.py'",
+      "status": "failed",
+      "seq": 31,
+      "timestamp_start_ns": 59922263388867,
+      "timestamp_end_ns": 59922264184295,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:0ca6ca8566def62f778c",
+      "type": "hook",
+      "label": "PostToolUse",
+      "status": "completed",
+      "seq": 32,
+      "timestamp_start_ns": 59922265133963,
+      "timestamp_end_ns": 59922307666245,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "PostToolUse",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:7561aed8665fa0db458d",
+      "type": "hook_input",
+      "label": "PostToolUse",
+      "status": "completed",
+      "seq": 33,
+      "timestamp_start_ns": 59922302118252,
+      "timestamp_end_ns": 59922302118252,
+      "actor": "main_agent",
+      "tool_use_id": "tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "hook_event_name": "PostToolUse",
+      "related_event_id": "item:tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:rs_f48e841a675145f7b6beb40bf0865e15",
+      "type": "reasoning",
+      "label": "reasoning",
+      "status": "completed",
+      "seq": 34,
+      "timestamp_start_ns": 59923765415679,
+      "timestamp_end_ns": 59924428752282,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:016336ec8a4175fd76ec",
+      "type": "hook",
+      "label": "PreToolUse",
+      "status": "completed",
+      "seq": 35,
+      "timestamp_start_ns": 59924437021508,
+      "timestamp_end_ns": 59924480246510,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "PreToolUse",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:156bfd0ff34dfc19b8ad",
+      "type": "hook_input",
+      "label": "PreToolUse",
+      "status": "completed",
+      "seq": 36,
+      "timestamp_start_ns": 59924473231398,
+      "timestamp_end_ns": 59924473231398,
+      "actor": "main_agent",
+      "tool_use_id": "tool_MGTrPlCfTZWJ7xQLOUNFSBxF",
+      "hook_event_name": "PreToolUse",
+      "related_event_id": "item:tool_MGTrPlCfTZWJ7xQLOUNFSBxF",
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:tool_MGTrPlCfTZWJ7xQLOUNFSBxF",
+      "type": "command_execution",
+      "label": "/usr/bin/zsh -lc 'python3 main.py'",
+      "status": "completed",
+      "seq": 37,
+      "timestamp_start_ns": 59924552666454,
+      "timestamp_end_ns": 59924553212884,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:270d602057d6a0eebbac",
+      "type": "hook",
+      "label": "PostToolUse",
+      "status": "completed",
+      "seq": 38,
+      "timestamp_start_ns": 59924553728451,
+      "timestamp_end_ns": 59924595094017,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "PostToolUse",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:2dba609ba5ba4600a2a0",
+      "type": "hook_input",
+      "label": "PostToolUse",
+      "status": "completed",
+      "seq": 39,
+      "timestamp_start_ns": 59924589935136,
+      "timestamp_end_ns": 59924589935136,
+      "actor": "main_agent",
+      "tool_use_id": "tool_MGTrPlCfTZWJ7xQLOUNFSBxF",
+      "hook_event_name": "PostToolUse",
+      "related_event_id": "item:tool_MGTrPlCfTZWJ7xQLOUNFSBxF",
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:rs_f599a77a9a814614b2337cc234f6b597",
+      "type": "reasoning",
+      "label": "reasoning",
+      "status": "completed",
+      "seq": 40,
+      "timestamp_start_ns": 59926313407827,
+      "timestamp_end_ns": 59928854826734,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "item:msg_df9f33c44ac44aeb8b6ec856210be891",
+      "type": "agent_message",
+      "label": "agent_message",
+      "status": "completed",
+      "seq": 41,
+      "timestamp_start_ns": 59928855774508,
+      "timestamp_end_ns": 59928856321356,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook:6477f9fb7d396f21b7a3",
+      "type": "hook",
+      "label": "Stop",
+      "status": "completed",
+      "seq": 42,
+      "timestamp_start_ns": 59928870654380,
+      "timestamp_end_ns": 59928912633538,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "Stop",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "hook-input:ba56a4d35bd84d64e05e",
+      "type": "hook_input",
+      "label": "Stop",
+      "status": "completed",
+      "seq": 43,
+      "timestamp_start_ns": 59928907363596,
+      "timestamp_end_ns": 59928907363596,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": "Stop",
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "thread:aa5f7f4cd4b34b841829",
+      "type": "thread",
+      "label": "thread",
+      "status": "completed",
+      "seq": 44,
+      "timestamp_start_ns": 59928913280039,
+      "timestamp_end_ns": 59928913280039,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "turn-terminal:b80351f3d8c504a39bde",
+      "type": "turn",
+      "label": "turn",
+      "status": "completed",
+      "seq": 45,
+      "timestamp_start_ns": 59928913424783,
+      "timestamp_end_ns": 59928913424783,
+      "actor": "main_agent",
+      "tool_use_id": null,
+      "hook_event_name": null,
+      "related_event_id": null,
+      "language": null,
+      "process_id": null,
+      "runtime_thread_id": null,
+      "call_id": null
+    },
+    {
+      "id": "actor:dbcb276f3861db43eb54",
+      "type": "actor",
+      "label": "main_agent"
+    },
+    {
+      "id": "actor:04f8996da763b7a969b1",
+      "type": "actor",
+      "label": "user"
+    },
+    {
+      "id": "file:b10564ab7d2c520cdd02",
+      "type": "file",
+      "label": "main.py",
+      "path": "main.py"
+    },
+    {
+      "id": "function:da0d06dfef5f06a4f591",
+      "type": "function",
+      "label": "main.py::hello",
+      "path": "main.py",
+      "name": "hello",
+      "start_line": 1,
+      "end_line": 2
+    }
+  ],
+  "edges": [
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "thread:a91e6d16f54ab7cd1bd4",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "thread:a91e6d16f54ab7cd1bd4",
+      "target": "hook-input:ad90716b66a1a6b84691",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:04f8996da763b7a969b1",
+      "target": "turn-request:b0b4d02fa8a22ee7a44d",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "turn-request:b0b4d02fa8a22ee7a44d",
+      "target": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "thread:0e26c997a53cdee3e8b4",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "thread:0e26c997a53cdee3e8b4",
+      "target": "thread:aa5f7f4cd4b34b841829",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:156bfd0ff34dfc19b8ad",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:1be5a996048a85db84f3",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:22f0318de12d89fd5257",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:2dba609ba5ba4600a2a0",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:48ea1714f368902f62ef",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:6be0015daee0ed99fe39",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:7561aed8665fa0db458d",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:b28327110e3e50b957f5",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:b2bcd387b85dc621fc01",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:ba56a4d35bd84d64e05e",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:fac34c7cacdac45707c4",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook-input:fed76110b2ba59db138d",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:016336ec8a4175fd76ec",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:0ca6ca8566def62f778c",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:270d602057d6a0eebbac",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:30fbaac2ae940059d0a7",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:341c9bcb810708a47b11",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:6477f9fb7d396f21b7a3",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:8bcb059d6248ce6a3838",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:99484d96dd88083e8d22",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:baa354d2b79188d5939c",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:d9393f247e352a82c1f3",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:e12db1f9554719e2aae1",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:e218b11da8eb30ad1736",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:fa7ba42239b1df66b010",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:019f739e-43ce-70b0-9315-c7d9e47fb659",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:msg_df9f33c44ac44aeb8b6ec856210be891",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:rs_0ea5f3519a1e4895a29649f2dbbaea11",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:rs_6f94702134f54d119c27040e0382df38",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:rs_9171d13bb1484c8080c98eceb5556645",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:rs_e405a1d8395e4faeae3e66d5ed5b7c02",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:rs_f48e841a675145f7b6beb40bf0865e15",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:rs_f599a77a9a814614b2337cc234f6b597",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:tool_HEVloJi1nBtnsUXbOPyQe824",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:tool_MGTrPlCfTZWJ7xQLOUNFSBxF",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:tool_YSseztS7DHvtnB02svtvTXsY",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "item:tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "turn-terminal:b80351f3d8c504a39bde",
+      "type": "CONTAINS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.parent_event_id"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "turn:019f739e-4341-77b2-a6b6-622ff8bc5343",
+      "target": "hook:fa7ba42239b1df66b010",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:fa7ba42239b1df66b010",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:fa7ba42239b1df66b010",
+      "target": "hook:30fbaac2ae940059d0a7",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:ad90716b66a1a6b84691",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:30fbaac2ae940059d0a7",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:30fbaac2ae940059d0a7",
+      "target": "item:019f739e-43ce-70b0-9315-c7d9e47fb659",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:b28327110e3e50b957f5",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook-input:b28327110e3e50b957f5",
+      "target": "hook-input:fed76110b2ba59db138d",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:019f739e-43ce-70b0-9315-c7d9e47fb659",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:019f739e-43ce-70b0-9315-c7d9e47fb659",
+      "target": "item:rs_9171d13bb1484c8080c98eceb5556645",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:rs_9171d13bb1484c8080c98eceb5556645",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:rs_9171d13bb1484c8080c98eceb5556645",
+      "target": "hook:341c9bcb810708a47b11",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:341c9bcb810708a47b11",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:341c9bcb810708a47b11",
+      "target": "item:tool_HEVloJi1nBtnsUXbOPyQe824",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "hook-input:fed76110b2ba59db138d",
+      "target": "item:tool_HEVloJi1nBtnsUXbOPyQe824",
+      "type": "CORRELATES_WITH",
+      "confidence": 1.0,
+      "evidence": "hook_input.tool_use_id == app_server.item.id",
+      "correlation_kind": "hook_to_tool",
+      "hook_event": "PreToolUse",
+      "tool_use_id": "tool_HEVloJi1nBtnsUXbOPyQe824"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:fed76110b2ba59db138d",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook-input:fed76110b2ba59db138d",
+      "target": "hook-input:48ea1714f368902f62ef",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "hook-input:48ea1714f368902f62ef",
+      "target": "item:tool_HEVloJi1nBtnsUXbOPyQe824",
+      "type": "CORRELATES_WITH",
+      "confidence": 1.0,
+      "evidence": "hook_input.tool_use_id == app_server.item.id",
+      "correlation_kind": "hook_to_tool",
+      "hook_event": "PostToolUse",
+      "tool_use_id": "tool_HEVloJi1nBtnsUXbOPyQe824"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:tool_HEVloJi1nBtnsUXbOPyQe824",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:tool_HEVloJi1nBtnsUXbOPyQe824",
+      "target": "hook:99484d96dd88083e8d22",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:99484d96dd88083e8d22",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:99484d96dd88083e8d22",
+      "target": "item:rs_0ea5f3519a1e4895a29649f2dbbaea11",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:48ea1714f368902f62ef",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook-input:48ea1714f368902f62ef",
+      "target": "hook-input:b2bcd387b85dc621fc01",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:rs_0ea5f3519a1e4895a29649f2dbbaea11",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:rs_0ea5f3519a1e4895a29649f2dbbaea11",
+      "target": "hook:d9393f247e352a82c1f3",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:d9393f247e352a82c1f3",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:d9393f247e352a82c1f3",
+      "target": "item:tool_YSseztS7DHvtnB02svtvTXsY",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "hook-input:b2bcd387b85dc621fc01",
+      "target": "item:tool_YSseztS7DHvtnB02svtvTXsY",
+      "type": "CORRELATES_WITH",
+      "confidence": 1.0,
+      "evidence": "hook_input.tool_use_id == app_server.item.id",
+      "correlation_kind": "hook_to_tool",
+      "hook_event": "PreToolUse",
+      "tool_use_id": "tool_YSseztS7DHvtnB02svtvTXsY"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:b2bcd387b85dc621fc01",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook-input:b2bcd387b85dc621fc01",
+      "target": "hook-input:fac34c7cacdac45707c4",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "hook-input:fac34c7cacdac45707c4",
+      "target": "item:tool_YSseztS7DHvtnB02svtvTXsY",
+      "type": "CORRELATES_WITH",
+      "confidence": 1.0,
+      "evidence": "hook_input.tool_use_id == app_server.item.id",
+      "correlation_kind": "hook_to_tool",
+      "hook_event": "PostToolUse",
+      "tool_use_id": "tool_YSseztS7DHvtnB02svtvTXsY"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:tool_YSseztS7DHvtnB02svtvTXsY",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:tool_YSseztS7DHvtnB02svtvTXsY",
+      "target": "hook:baa354d2b79188d5939c",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "item:tool_YSseztS7DHvtnB02svtvTXsY",
+      "target": "function:da0d06dfef5f06a4f591",
+      "type": "READS",
+      "confidence": 0.98,
+      "evidence": "cat"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:baa354d2b79188d5939c",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:baa354d2b79188d5939c",
+      "target": "item:rs_e405a1d8395e4faeae3e66d5ed5b7c02",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:fac34c7cacdac45707c4",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook-input:fac34c7cacdac45707c4",
+      "target": "hook-input:6be0015daee0ed99fe39",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:rs_e405a1d8395e4faeae3e66d5ed5b7c02",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:rs_e405a1d8395e4faeae3e66d5ed5b7c02",
+      "target": "hook:8bcb059d6248ce6a3838",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:8bcb059d6248ce6a3838",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:8bcb059d6248ce6a3838",
+      "target": "item:tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "hook-input:6be0015daee0ed99fe39",
+      "target": "item:tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "type": "CORRELATES_WITH",
+      "confidence": 1.0,
+      "evidence": "hook_input.tool_use_id == app_server.item.id",
+      "correlation_kind": "hook_to_tool",
+      "hook_event": "PreToolUse",
+      "tool_use_id": "tool_hJ4OnP2RvrSjbzh0PMbd6bbY"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:6be0015daee0ed99fe39",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook-input:6be0015daee0ed99fe39",
+      "target": "hook-input:1be5a996048a85db84f3",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "hook-input:1be5a996048a85db84f3",
+      "target": "item:tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "type": "CORRELATES_WITH",
+      "confidence": 1.0,
+      "evidence": "hook_input.tool_use_id == app_server.item.id",
+      "correlation_kind": "hook_to_tool",
+      "hook_event": "PostToolUse",
+      "tool_use_id": "tool_hJ4OnP2RvrSjbzh0PMbd6bbY"
+    },
+    {
+      "source": "item:tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "target": "function:da0d06dfef5f06a4f591",
+      "type": "MODIFIES",
+      "confidence": 0.93,
+      "evidence": "workspace_snapshot_diff+ast",
+      "role": "write"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "target": "hook:e12db1f9554719e2aae1",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "item:tool_hJ4OnP2RvrSjbzh0PMbd6bbY",
+      "target": "file:b10564ab7d2c520cdd02",
+      "type": "WRITES",
+      "confidence": 0.93,
+      "evidence": "workspace_hash_scan"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:e12db1f9554719e2aae1",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:e12db1f9554719e2aae1",
+      "target": "item:rs_6f94702134f54d119c27040e0382df38",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:1be5a996048a85db84f3",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook-input:1be5a996048a85db84f3",
+      "target": "hook-input:22f0318de12d89fd5257",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:rs_6f94702134f54d119c27040e0382df38",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:rs_6f94702134f54d119c27040e0382df38",
+      "target": "hook:e218b11da8eb30ad1736",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:e218b11da8eb30ad1736",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:e218b11da8eb30ad1736",
+      "target": "item:tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "hook-input:22f0318de12d89fd5257",
+      "target": "item:tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "type": "CORRELATES_WITH",
+      "confidence": 1.0,
+      "evidence": "hook_input.tool_use_id == app_server.item.id",
+      "correlation_kind": "hook_to_tool",
+      "hook_event": "PreToolUse",
+      "tool_use_id": "tool_h8QqKfwKme7s8N9s4KoAbYZq"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:22f0318de12d89fd5257",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook-input:22f0318de12d89fd5257",
+      "target": "hook-input:7561aed8665fa0db458d",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "hook-input:7561aed8665fa0db458d",
+      "target": "item:tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "type": "CORRELATES_WITH",
+      "confidence": 1.0,
+      "evidence": "hook_input.tool_use_id == app_server.item.id",
+      "correlation_kind": "hook_to_tool",
+      "hook_event": "PostToolUse",
+      "tool_use_id": "tool_h8QqKfwKme7s8N9s4KoAbYZq"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "target": "hook:0ca6ca8566def62f778c",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "item:tool_h8QqKfwKme7s8N9s4KoAbYZq",
+      "target": "function:da0d06dfef5f06a4f591",
+      "type": "READS",
+      "confidence": 0.82,
+      "evidence": "cat"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:0ca6ca8566def62f778c",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:0ca6ca8566def62f778c",
+      "target": "item:rs_f48e841a675145f7b6beb40bf0865e15",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:7561aed8665fa0db458d",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook-input:7561aed8665fa0db458d",
+      "target": "hook-input:156bfd0ff34dfc19b8ad",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:rs_f48e841a675145f7b6beb40bf0865e15",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:rs_f48e841a675145f7b6beb40bf0865e15",
+      "target": "hook:016336ec8a4175fd76ec",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:016336ec8a4175fd76ec",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:016336ec8a4175fd76ec",
+      "target": "item:tool_MGTrPlCfTZWJ7xQLOUNFSBxF",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "hook-input:156bfd0ff34dfc19b8ad",
+      "target": "item:tool_MGTrPlCfTZWJ7xQLOUNFSBxF",
+      "type": "CORRELATES_WITH",
+      "confidence": 1.0,
+      "evidence": "hook_input.tool_use_id == app_server.item.id",
+      "correlation_kind": "hook_to_tool",
+      "hook_event": "PreToolUse",
+      "tool_use_id": "tool_MGTrPlCfTZWJ7xQLOUNFSBxF"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:156bfd0ff34dfc19b8ad",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook-input:156bfd0ff34dfc19b8ad",
+      "target": "hook-input:2dba609ba5ba4600a2a0",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "hook-input:2dba609ba5ba4600a2a0",
+      "target": "item:tool_MGTrPlCfTZWJ7xQLOUNFSBxF",
+      "type": "CORRELATES_WITH",
+      "confidence": 1.0,
+      "evidence": "hook_input.tool_use_id == app_server.item.id",
+      "correlation_kind": "hook_to_tool",
+      "hook_event": "PostToolUse",
+      "tool_use_id": "tool_MGTrPlCfTZWJ7xQLOUNFSBxF"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:tool_MGTrPlCfTZWJ7xQLOUNFSBxF",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:tool_MGTrPlCfTZWJ7xQLOUNFSBxF",
+      "target": "hook:270d602057d6a0eebbac",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:270d602057d6a0eebbac",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:270d602057d6a0eebbac",
+      "target": "item:rs_f599a77a9a814614b2337cc234f6b597",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:2dba609ba5ba4600a2a0",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook-input:2dba609ba5ba4600a2a0",
+      "target": "hook-input:ba56a4d35bd84d64e05e",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:rs_f599a77a9a814614b2337cc234f6b597",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:rs_f599a77a9a814614b2337cc234f6b597",
+      "target": "item:msg_df9f33c44ac44aeb8b6ec856210be891",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "item:msg_df9f33c44ac44aeb8b6ec856210be891",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "item:msg_df9f33c44ac44aeb8b6ec856210be891",
+      "target": "hook:6477f9fb7d396f21b7a3",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook:6477f9fb7d396f21b7a3",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "hook:6477f9fb7d396f21b7a3",
+      "target": "turn-terminal:b80351f3d8c504a39bde",
+      "type": "PRECEDES",
+      "confidence": 1.0,
+      "evidence": "canonical_event.temporal_order"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "hook-input:ba56a4d35bd84d64e05e",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "thread:aa5f7f4cd4b34b841829",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    },
+    {
+      "source": "actor:dbcb276f3861db43eb54",
+      "target": "turn-terminal:b80351f3d8c504a39bde",
+      "type": "PERFORMS",
+      "confidence": 1.0,
+      "evidence": "canonical_event.actor"
+    }
+  ],
+  "summary": {
+    "node_count": 49,
+    "edge_count": 139,
+    "inferred_edge_count": 4
+  }
+}

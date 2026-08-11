@@ -1,0 +1,63 @@
+{
+  "auth_mode_observed": "chatgpt",
+  "auth_owner": "codex_cli",
+  "codex_cli": {
+    "ephemeral": true,
+    "error_type": null,
+    "return_code": 0,
+    "sandbox": "read-only",
+    "version": "0.147.0"
+  },
+  "credential_extracted_or_persisted": false,
+  "authorization_header_forwarded_in_memory_by_relay": true,
+  "elapsed_ms": 12836.144,
+  "final_usage": {
+    "cached_input_tokens": 0,
+    "input_tokens": 18693,
+    "output_tokens": 5,
+    "reasoning_output_tokens": 0
+  },
+  "final_usage_source": "codex_exec_turn_completed",
+  "finished_at": "2026-08-11T03:21:10+00:00",
+  "modality": "image",
+  "model": "gpt-5.6-sol",
+  "outcome": "generation_supported_preflight_fail_open",
+  "preflight": {
+    "full_input_tokens": null,
+    "latency_ms": 1151.898,
+    "local_text_estimate": 18719,
+    "modality_counts": {
+      "image": 1
+    },
+    "multimodal_input_tokens_derived": null,
+    "provider_status": "unavailable",
+    "text_only_input_tokens": null
+  },
+  "provider_origin": "https://chatgpt.com",
+  "real_provider_called": true,
+  "reconciliation": {
+    "basis": "local_text_estimate",
+    "final_minus_local_input_tokens": -26
+  },
+  "request_or_response_content_persisted": false,
+  "sample": {
+    "byte_count": 35055,
+    "sha256": "57cc6d8ddd5859e4008102d7b6961ba3cff5e203020882249e9b01af87e9a940"
+  },
+  "schema_version": 1,
+  "started_at": "2026-08-11T03:20:57+00:00",
+  "suite": "codexscope-codex-oauth-image-tap-e2e",
+  "tap_stats": {
+    "error_count": 0,
+    "multimodal_request_count": 1,
+    "observed_request_count": 1,
+    "provider_breakdown_attempt_count": 0,
+    "provider_breakdown_error_count": 0,
+    "provider_breakdown_success_count": 0,
+    "provider_count_attempt_count": 1,
+    "provider_count_error_count": 1,
+    "provider_count_success_count": 0,
+    "request_count": 3,
+    "sse_event_count": 0
+  }
+}

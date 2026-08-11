@@ -1,0 +1,8 @@
+{
+  "candidate_policy": "git_cached_and_nonignored_untracked",
+  "scan_count": 6,
+  "files_seen": 6,
+  "stat_cache_hits": 4,
+  "hashed_files": 2,
+  "hashed_bytes": 70
+}

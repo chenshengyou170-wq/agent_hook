@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0",
+  "run_id": "e10ea7e1-747b-4ba3-976b-6de579f84237",
+  "status": "completed",
+  "created_at": "2026-07-18T05:06:18.267524+00:00",
+  "started_at": "2026-07-18T05:06:18.267534+00:00",
+  "runtime": {
+    "codexscope_version": "0.2.0",
+    "python": "3.11.9 (main, Apr 13 2026, 17:59:29) [Clang 14.0.6 ]",
+    "python_executable": "/fixture/venv/bin/python",
+    "platform": "Linux-5.10.240-x86_64-with-glibc2.31",
+    "machine": "x86_64"
+  },
+  "git": {
+    "repo": "/fixture/demo-repo",
+    "git_head": "30d4b25df1da5a7b0d8d9cb4dc694eb6fbd6fbe7",
+    "git_branch": "master",
+    "git_status_before": ""
+  },
+  "repo": "/fixture/demo-repo",
+  "git_head": "30d4b25df1da5a7b0d8d9cb4dc694eb6fbd6fbe7",
+  "git_branch": "master",
+  "git_status_before": "",
+  "prompt_sha256": "d6d1c6b95dd2bf7ac6785d8861ecc921ed6ebe64044fe795159e79d0559e5920",
+  "prompt_length": 45,
+  "codex_bin": "codex",
+  "codex_version": "codex-cli 0.144.1",
+  "model_requested": null,
+  "model_resolved": "kimi-for-coding",
+  "config_sha256": "f78d21c941d6e2b62b7b0431ecc4452683b17caafb36ed98513c75f5abb1c37f",
+  "approval_policy": "never",
+  "sandbox_policy": {
+    "type": "workspaceWrite",
+    "writableRoots": [
+      "/fixture/demo-repo"
+    ],
+    "networkAccess": false,
+    "excludeTmpdirEnvVar": false,
+    "excludeSlashTmp": false
+  },
+  "protocol_schema": {
+    "captured": true,
+    "file_count": 267,
+    "sha256": "e2094764ab0e5467a82283e1b07e79f68fb875bacdc1880b27461831312f8568"
+  },
+  "codex": {
+    "binary": "codex",
+    "version": "codex-cli 0.144.1"
+  },
+  "thread_id": "019f739e-42e1-74a0-b565-c5b153779386",
+  "model_provider": "kimi",
+  "instruction_sources": [],
+  "effective_approval_policy": "never",
+  "effective_sandbox_policy": {
+    "type": "workspaceWrite",
+    "writableRoots": [],
+    "networkAccess": false,
+    "excludeTmpdirEnvVar": false,
+    "excludeSlashTmp": false
+  },
+  "turn_id": "019f739e-4341-77b2-a6b6-622ff8bc5343",
+  "turn_status": "completed",
+  "turn_duration_ms": 16953,
+  "finished_at": "2026-07-18T05:06:36.568130+00:00",
+  "duration_ms": 18301.556975
+}

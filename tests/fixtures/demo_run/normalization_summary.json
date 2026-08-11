@@ -1,0 +1,125 @@
+{
+  "schema_version": "1.2",
+  "event_count": 45,
+  "source_counts": {
+    "app_server": 32,
+    "hook": 13
+  },
+  "action_counts": {
+    "agent_message": 1,
+    "command_execution": 5,
+    "hook": 13,
+    "hook_input": 13,
+    "reasoning": 6,
+    "thread": 3,
+    "turn": 2,
+    "turn_request": 1,
+    "user_message": 1
+  },
+  "token_usage": {
+    "updates": 0,
+    "valid_updates": 0,
+    "invalid_updates": 0,
+    "latest_by_thread": [],
+    "aggregate_total": null,
+    "aggregate_semantics": "sum_of_latest_cumulative_total_per_thread"
+  },
+  "hook_correlation": {
+    "hook_events": 26,
+    "tool_scoped_hook_events": 20,
+    "tool_hook_events_with_id": 10,
+    "correlated_hook_events": 10,
+    "unmatched_hook_events_with_id": 0,
+    "spool_tool_hook_events": 10,
+    "correlated_spool_tool_hook_events": 10,
+    "tool_calls_with_hook_evidence": 5,
+    "approval_requests_with_hook_evidence": 0,
+    "complete_pre_post_pairs": 5,
+    "pre_only_pairs": 0,
+    "post_only_pairs": 0
+  },
+  "function_trace": {
+    "raw": {
+      "raw_lines": 0,
+      "valid_records": 0,
+      "invalid_records": 0,
+      "unsupported_schema_records": 0,
+      "oversized_records": 0
+    },
+    "correlation": {
+      "function_call_events": 0,
+      "matched_to_commands": 0,
+      "unmatched_to_commands": 0,
+      "ambiguous_command_matches": 0
+    },
+    "languages": [],
+    "incomplete_calls": 0,
+    "processes_observed": 0,
+    "processes_without_end_record": 0,
+    "sender_reported_dropped_records": 0,
+    "limit_reached_records": 0,
+    "backends": []
+  },
+  "file_audit": {
+    "raw": {
+      "raw_records": 0,
+      "valid_records": 0,
+      "invalid_records": 0,
+      "operation_counts": {},
+      "unique_paths": 0,
+      "queue_overflows": 0,
+      "limit_reached_records": 0,
+      "watch_limit_records": 0,
+      "watch_error_records": 0,
+      "gap_records": 0,
+      "synthetic_records": 0
+    },
+    "correlation": {
+      "events": 0,
+      "correlated_unique_tool_window": 0,
+      "ambiguous_overlapping_tool_windows": 0,
+      "outside_tool_windows": 0,
+      "non_path_events": 0,
+      "synthetic_discoveries_not_correlated": 0
+    },
+    "collector": {}
+  },
+  "os_audit": {
+    "raw": {
+      "raw_records": 0,
+      "valid_records": 0,
+      "invalid_records": 0,
+      "syscalls": 0,
+      "syscall_counts": {},
+      "category_counts": {},
+      "access_counts": {},
+      "processes": 0,
+      "reads": 0,
+      "writes": 0,
+      "network": 0,
+      "failed": 0,
+      "read_records": 0,
+      "write_records": 0,
+      "network_records": 0,
+      "failed_records": 0,
+      "gap_records": 0
+    },
+    "correlation": {
+      "events": 0,
+      "correlated_unique_tool_window": 0,
+      "ambiguous_overlapping_tool_windows": 0,
+      "outside_tool_windows": 0,
+      "diagnostic_or_unscoped_records": 0
+    },
+    "filesystem_correlation": {
+      "matched_unique_write_syscall": 0,
+      "ambiguous_write_syscalls": 0,
+      "unmatched_filesystem_events": 0,
+      "tolerance_ns": 500000000
+    },
+    "collector": {
+      "status": "disabled"
+    }
+  },
+  "anomalies": []
+}
