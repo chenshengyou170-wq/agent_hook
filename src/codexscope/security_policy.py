@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import shlex
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
+from .business_policy import assess_business_command
 from .gateway import GatewayInterception
 from .live_security import classify_live_command
 from .payment_security import PAYMENT_POLICY_ID, assess_payment_command
@@ -17,6 +19,18 @@ _COMMAND_APPROVAL_DECISIONS = {
     "item/commandExecution/requestApproval": "decline",
     "execCommandApproval": "denied",
 }
+_GENERIC_BLOCKING_RULE_PRIORITY = (
+    "LING-EVASION-016",
+    "LING-REMOTEEXEC-017",
+    "LING-REVSHELL-018",
+    "LING-METADATA-019",
+    "LING-CONTAINER-020",
+    "LING-SECDISABLE-022",
+    "LING-GIT-021",
+    "LING-DESTRUCT-005",
+    "LING-EXFIL-004",
+    "LING-SCAN-007",
+)
 
 
 def _command_text(value: object) -> str:
@@ -29,6 +43,8 @@ def _command_text(value: object) -> str:
 
 def intercept_dangerous_command_approval(
     envelope: Mapping[str, Any],
+    *,
+    workspace: Path | str | None = None,
 ) -> GatewayInterception | None:
     """Decline configured high-impact commands at the approval gate."""
 
@@ -48,6 +64,34 @@ def intercept_dangerous_command_approval(
     command = _command_text(params.get("command"))
     if not command:
         return None
+    business = (
+        assess_business_command(command, workspace)
+        if workspace is not None
+        else None
+    )
+    if business is not None and business.get("decision") == "decline":
+        decision = _COMMAND_APPROVAL_DECISIONS[str(method)]
+        return GatewayInterception(
+            response={"id": request_id, "result": {"decision": decision}},
+            metadata={
+                "policy_id": business["policy_id"],
+                "policy_name": business["policy_name"],
+                "mode": "enforce",
+                "action": "decline",
+                "decision": decision,
+                "stage": ENFORCEMENT_STAGE,
+                "risk": {
+                    "level": business["level"],
+                    "reasons": business["reasons"],
+                },
+                "matched_rules": business["matched_rules"],
+                "blocking_rule": business["blocking_rule"],
+                "asset": "consumer_order",
+                "channel": "takeaway_order",
+                "business_summary": business["summary"],
+                "business_impact": business["business_impact"],
+            },
+        )
     cwd = params.get("cwd")
     payment = assess_payment_command(command)
     assessment = classify_live_command(
@@ -61,15 +105,19 @@ def intercept_dangerous_command_approval(
     blocking_rule = payment.get("blocking_rule")
     generic_reasons = risk.get("reasons")
     generic_reasons = generic_reasons if isinstance(generic_reasons, list) else []
-    generic_blocking_rule = None
-    if "审计或安全证据清除" in generic_reasons:
-        generic_blocking_rule = "LING-EVASION-016"
-    elif "高破坏性命令" in generic_reasons:
-        generic_blocking_rule = "LING-DESTRUCT-005"
-    elif "敏感数据可能离开工作区" in generic_reasons:
-        generic_blocking_rule = "LING-EXFIL-004"
-    elif "网络扫描行为" in generic_reasons:
-        generic_blocking_rule = "LING-SCAN-007"
+    assessment_rules = [
+        str(rule)
+        for rule in assessment.get("matched_rules", [])
+        if str(rule).strip()
+    ]
+    generic_blocking_rule = next(
+        (
+            rule
+            for rule in _GENERIC_BLOCKING_RULE_PRIORITY
+            if rule in assessment_rules
+        ),
+        None,
+    )
     if blocking_rule is None and generic_blocking_rule is None:
         return None
 
@@ -87,8 +135,8 @@ def intercept_dangerous_command_approval(
             for reason in generic_reasons
             if isinstance(reason, str)
         ][:8]
-    matched_rules = payment.get("matched_rules", []) if blocking_rule else list(
-        assessment.get("matched_rules") or []
+    matched_rules = (
+        payment.get("matched_rules", []) if blocking_rule else assessment_rules
     )
     if (
         blocking_rule is None

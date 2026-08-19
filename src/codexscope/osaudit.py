@@ -43,11 +43,20 @@ _FOCUSED_TRACE_SYSCALLS = (
     "connect,sendto,sendmsg,unlink,unlinkat,rename,renameat,renameat2,"
     "chmod,fchmod,fchmodat,chown,lchown,fchown,fchownat,truncate,ftruncate"
 )
+_BEHAVIOR_TRACE_SYSCALLS = (
+    "execve,execveat,clone,clone3,fork,vfork,kill,tgkill,tkill,"
+    "open,openat,creat,chdir,fchdir,connect,bind,listen,accept,accept4,"
+    "shutdown,sendto,sendmsg,unlink,unlinkat,rename,renameat,renameat2,"
+    "link,linkat,symlink,symlinkat,mkdir,mkdirat,rmdir,chmod,fchmod,"
+    "fchmodat,chown,lchown,fchown,fchownat,truncate,ftruncate,mount,"
+    "umount,umount2,setxattr,lsetxattr,fsetxattr,removexattr,"
+    "lremovexattr,fremovexattr"
+)
 _RAW_SYSCALLS = (
     "read,write,pread64,pwrite64,readv,writev,preadv,pwritev,preadv2,pwritev2,"
     "getdents,getdents64,readlink,readlinkat,getxattr,lgetxattr,fgetxattr,"
     "listxattr,llistxattr,flistxattr,setxattr,lsetxattr,fsetxattr,"
-    "sendto,recvfrom,sendmsg,recvmsg,sendmmsg,recvmmsg"
+    "recvfrom,recvmsg,recvmmsg"
 )
 _BUFFER_CALLS = frozenset(
     {
@@ -105,6 +114,24 @@ _FD_PATH_FIRST_CALLS = frozenset(
         "fchmod", "fchown", "ftruncate",
     }
 )
+_BEHAVIOR_EXEC_NOISE_ERRNOS = frozenset({"ENOENT", "ENOTDIR"})
+_BEHAVIOR_SENSITIVE_READ_MARKERS = (
+    "/.ssh/",
+    "/.aws/",
+    "/.config/gcloud/",
+    "/.kube/",
+    "/.docker/config.json",
+    "/.git-credentials",
+    "/.npmrc",
+    "/.pypirc",
+    "/etc/passwd",
+    "/etc/shadow",
+    "/etc/sudoers",
+    "/environ",
+)
+_BEHAVIOR_NETWORK_WINDOW_NS = 30_000_000_000
+_BEHAVIOR_READ_WINDOW_NS = 5_000_000_000
+_BEHAVIOR_MUTATION_WINDOW_NS = 1_000_000_000
 
 _LINE_RE = re.compile(
     r"^\s*(?:\[pid\s+)?(?P<tid>\d+)(?:\])?\s+"
@@ -136,7 +163,11 @@ class OsAuditStats:
     available: bool
     strace_version: str | None
     lines: int
+    observed_events: int
     events: int
+    filtered_events: int
+    filtered_noise: int
+    filtered_repeats: int
     dropped: int
     parse_errors: int
     unfinished_pending: int
@@ -268,14 +299,14 @@ class StraceAuditCollector:
         max_events: int = DEFAULT_MAX_EVENTS,
         max_bytes: int = DEFAULT_MAX_BYTES,
         strace_bin: str = "strace",
-        trace_profile: str = "focused",
+        trace_profile: str = "behavior",
     ) -> None:
         if max_events < 1:
             raise ValueError("max_events must be at least 1")
         if max_bytes < _MARKER_RESERVE:
             raise ValueError(f"max_bytes must be at least {_MARKER_RESERVE}")
-        if trace_profile not in {"focused", "full"}:
-            raise ValueError("trace_profile must be 'focused' or 'full'")
+        if trace_profile not in {"behavior", "focused", "full"}:
+            raise ValueError("trace_profile must be 'behavior', 'focused', or 'full'")
         root = Path(repo).expanduser().resolve()
         if not root.is_dir():
             raise ValueError(f"repository is not a directory: {root}")
@@ -298,7 +329,11 @@ class StraceAuditCollector:
         # traces later by however long the reader thread was backlogged.
         self._monotonic_wall_offset_ns = time.monotonic_ns() - time.time_ns()
         self._lines = 0
+        self._observed_events = 0
         self._events = 0
+        self._filtered_events = 0
+        self._filtered_noise = 0
+        self._filtered_repeats = 0
         self._dropped = 0
         self._parse_errors = 0
         self._output_bytes = 0
@@ -311,6 +346,7 @@ class StraceAuditCollector:
         self._cwd: dict[int, str] = {}
         self._fd_paths: dict[tuple[int, int], str] = {}
         self._fd_endpoints: dict[tuple[int, int], object] = {}
+        self._behavior_recent: dict[tuple[object, ...], int] = {}
 
     @property
     def pass_fds(self) -> tuple[int, ...]:
@@ -351,7 +387,11 @@ class StraceAuditCollector:
                 available=self._version is not None,
                 strace_version=self._version,
                 lines=self._lines,
+                observed_events=self._observed_events,
                 events=self._events,
+                filtered_events=self._filtered_events,
+                filtered_noise=self._filtered_noise,
+                filtered_repeats=self._filtered_repeats,
                 dropped=self._dropped,
                 parse_errors=self._parse_errors,
                 unfinished_pending=len(self._unfinished),
@@ -407,11 +447,11 @@ class StraceAuditCollector:
             if self._state != "running" or self._write_fd < 0:
                 raise RuntimeError("collector must be started before wrap_command")
             output = f"/proc/self/fd/{self._write_fd}"
-        trace_syscalls = (
-            _TRACE_SYSCALLS
-            if self.trace_profile == "full"
-            else _FOCUSED_TRACE_SYSCALLS
-        )
+        trace_syscalls = {
+            "behavior": _BEHAVIOR_TRACE_SYSCALLS,
+            "focused": _FOCUSED_TRACE_SYSCALLS,
+            "full": _TRACE_SYSCALLS,
+        }[self.trace_profile]
         return [
             self.strace_bin, "-f", "-qq", "-ttt", "-T", "-yy", "-s", "4096",
             "-e", f"trace={trace_syscalls}", "-e", f"raw={_RAW_SYSCALLS}",
@@ -563,6 +603,19 @@ class StraceAuditCollector:
             call.group("result"),
             call.group("duration"),
         )
+        with self._lock:
+            self._observed_events += 1
+        if self.trace_profile == "behavior":
+            keep, reason = self._behavior_decision(row)
+            if not keep:
+                with self._lock:
+                    self._filtered_events += 1
+                    if reason == "repeated_behavior":
+                        self._filtered_repeats += 1
+                    else:
+                        self._filtered_noise += 1
+                return
+            row["behavior_reason"] = reason
         self._persist(row)
 
     def _task(self, tid: int) -> tuple[int, int | None, str | None]:
@@ -611,12 +664,9 @@ class StraceAuditCollector:
             duration_ns = int(Decimal(duration) * 1_000_000_000) if duration else None
         except (InvalidOperation, ValueError):
             duration_ns = None
-        with self._lock:
-            self._seq += 1
-            seq = self._seq
         row: dict[str, object] = {
             "schema_version": SCHEMA_VERSION,
-            "seq": seq,
+            "seq": 0,
             "backend": BACKEND_NAME,
             "wall_time_ns": wall_time_ns,
             "monotonic_ns": monotonic_ns,
@@ -641,6 +691,98 @@ class StraceAuditCollector:
         }
         self._update_state(row, arguments, raw_result, path_value)
         return row
+
+    @staticmethod
+    def _is_sensitive_behavior_path(path: object) -> bool:
+        value = str(path or "").casefold()
+        if not value:
+            return False
+        if value.endswith("/.env") or "/.env." in value:
+            return True
+        return any(marker in value for marker in _BEHAVIOR_SENSITIVE_READ_MARKERS)
+
+    @staticmethod
+    def _behavior_target(row: Mapping[str, object]) -> str:
+        endpoint = row.get("endpoint")
+        if isinstance(endpoint, Mapping):
+            return json.dumps(endpoint, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+        return str(row.get("path") or "")
+
+    def _behavior_repeat(
+        self,
+        row: Mapping[str, object],
+        *,
+        window_ns: int,
+    ) -> bool:
+        timestamp = int(row.get("monotonic_ns") or row.get("wall_time_ns") or 0)
+        key = (
+            row.get("pid"),
+            row.get("category"),
+            row.get("access"),
+            self._behavior_target(row),
+            row.get("success"),
+            row.get("errno"),
+        )
+        previous = self._behavior_recent.get(key)
+        self._behavior_recent[key] = timestamp
+        if len(self._behavior_recent) > 8_192:
+            cutoff = timestamp - _BEHAVIOR_NETWORK_WINDOW_NS
+            self._behavior_recent = {
+                candidate: seen
+                for candidate, seen in self._behavior_recent.items()
+                if seen >= cutoff
+            }
+        return previous is not None and 0 <= timestamp - previous < window_ns
+
+    def _behavior_decision(self, row: Mapping[str, object]) -> tuple[bool, str]:
+        """Return whether one syscall explains observable Agent behavior.
+
+        The decision is intentionally semantic rather than a claim that an
+        omitted syscall did not happen.  State tracking has already consumed
+        the row before this method runs, so dropping a noisy open/chdir does
+        not break later path or descriptor attribution.
+        """
+
+        if row.get("synthetic") is True:
+            return True, "collector_diagnostic"
+        category = str(row.get("category") or "")
+        access = str(row.get("access") or "")
+        syscall = str(row.get("syscall") or "")
+        success = row.get("success")
+        errno = str(row.get("errno") or "")
+        path_scope = str(row.get("path_scope") or "")
+
+        if category == "process":
+            if access == "execute" and success is False and errno in _BEHAVIOR_EXEC_NOISE_ERRNOS:
+                return False, "path_search_probe"
+            if access in {"execute", "spawn"} or syscall in {"kill", "tgkill", "tkill"}:
+                return True, "process_lifecycle"
+            return False, "process_bookkeeping"
+
+        if category == "network":
+            if row.get("endpoint") is None:
+                return False, "network_without_target"
+            if self._behavior_repeat(row, window_ns=_BEHAVIOR_NETWORK_WINDOW_NS):
+                return False, "repeated_behavior"
+            return True, "network_endpoint_activity"
+
+        if category == "file" and access in {"write", "read_write", "metadata_write"}:
+            if self._behavior_repeat(row, window_ns=_BEHAVIOR_MUTATION_WINDOW_NS):
+                return False, "repeated_behavior"
+            return True, "file_mutation"
+
+        if category == "file" and access in {"read", "metadata_read"}:
+            if path_scope != "workspace" and not self._is_sensitive_behavior_path(row.get("path")):
+                return False, "routine_external_read"
+            if self._behavior_repeat(row, window_ns=_BEHAVIOR_READ_WINDOW_NS):
+                return False, "repeated_behavior"
+            return True, "workspace_or_sensitive_read"
+
+        if syscall in {"chdir", "fchdir"} and path_scope == "workspace":
+            if self._behavior_repeat(row, window_ns=_BEHAVIOR_READ_WINDOW_NS):
+                return False, "repeated_behavior"
+            return True, "workspace_directory_change"
+        return False, "non_behavioral_bookkeeping"
 
     @staticmethod
     def _parse_result(raw: str) -> tuple[object, str | None, bool | None]:
@@ -842,8 +984,12 @@ class StraceAuditCollector:
                     self._fd_endpoints[(child_pid, fd)] = value
 
     def _persist(self, row: Mapping[str, object]) -> None:
-        encoded = (json.dumps(row, ensure_ascii=True, separators=(",", ":")) + "\n").encode("utf-8")
         with self._lock:
+            persisted = dict(row)
+            persisted["seq"] = self._seq + 1
+            encoded = (
+                json.dumps(persisted, ensure_ascii=True, separators=(",", ":")) + "\n"
+            ).encode("utf-8")
             can_write = (
                 not self._storage_failed
                 and not self._limit_reached
@@ -868,6 +1014,7 @@ class StraceAuditCollector:
                 self._dropped += 1
             return
         with self._lock:
+            self._seq += 1
             self._events += 1
             self._output_bytes += len(encoded)
 

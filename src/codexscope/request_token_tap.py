@@ -3,19 +3,25 @@
 The relay borrows TokenTap's useful observation point—the fully assembled API
 request—but deliberately does not archive request bodies.  It forwards bytes
 unchanged, emits only numeric input estimates, and surfaces raw tool-argument
-SSE deltas so the live reducer can avoid an item-snapshot approximation.
+SSE deltas so the live reducer can avoid an item-snapshot approximation. For
+multimodal Responses requests it also performs a fail-open provider token-count
+preflight against the same configured origin.
 """
 
 from __future__ import annotations
 
+import base64
 import http.client
+import ipaddress
 import json
 import threading
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Mapping
 from urllib.parse import SplitResult, urlsplit
 
+from .media_token_task import estimate_image_input_tokens, image_dimensions_from_bytes
 from .proxy_usage import TokenCounter, default_token_counter
 
 
@@ -35,6 +41,51 @@ _REQUEST_CONTEXT_REFERENCE_KEYS = frozenset(
     {"conversation", "previous_response_id", "prompt"}
 )
 _HEALTH_PATH = "/.codexscope-request-token-tap-health"
+_NON_TEXT_CONTENT_TYPES = frozenset(
+    {"input_image", "image_url", "input_file", "file", "input_audio", "audio"}
+)
+# ``/responses/input_tokens`` does not accept generation/transport controls
+# such as ``stream``, ``store``, or ``max_output_tokens``. Forwarding the
+# complete ``responses.create`` body works against permissive test doubles but
+# strict providers reject those extra fields before they can count a PDF. Drop
+# only fields known not to affect rendered input; unknown/new fields are kept
+# so a future input-bearing field can never be silently omitted from a result
+# labelled provider-exact. The original generation request bytes stay intact.
+_PROVIDER_INPUT_TOKEN_OMITTED_FIELDS = frozenset(
+    {
+        "background",
+        "include",
+        "max_output_tokens",
+        "max_tool_calls",
+        "metadata",
+        "moderation",
+        "prompt_cache_key",
+        "prompt_cache_options",
+        "prompt_cache_retention",
+        "safety_identifier",
+        "service_tier",
+        "store",
+        "stream",
+        "stream_options",
+        "temperature",
+        "top_logprobs",
+        "top_p",
+        "user",
+    }
+)
+_MAX_PROVIDER_COUNT_RESPONSE_BYTES = 1024 * 1024
+_MAX_LOCAL_IMAGE_HEADER_BYTES = 2 * 1024 * 1024
+
+
+def _is_loopback_hostname(hostname: str | None) -> bool:
+    if not hostname:
+        return False
+    if hostname.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +98,13 @@ class RequestInputEstimate:
     tokenizer_source: str
     component_tokens: dict[str, int]
     context_complete: bool
+    request_id: str | None = None
+    modality_counts: dict[str, int] = field(default_factory=dict)
+    text_input_tokens: int | None = None
+    multimodal_input_tokens: int | None = None
+    multimodal_input_quality: str | None = None
+    provider_count_latency_ms: float | None = None
+    provider_count_status: str | None = None
 
 
 def _compact_json(value: object) -> str:
@@ -56,6 +114,116 @@ def _compact_json(value: object) -> str:
         separators=(",", ":"),
         sort_keys=True,
     )
+
+
+def _looks_like_pdf(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    normalized = value.strip().lower()
+    if normalized.startswith("data:application/pdf"):
+        return True
+    path = normalized.split("?", 1)[0].split("#", 1)[0]
+    return path.endswith(".pdf")
+
+
+def summarize_openai_request_modalities(body: object) -> dict[str, int]:
+    """Return privacy-safe image/PDF/file/audio counts for one request."""
+
+    counts: dict[str, int] = {}
+
+    def note(name: str) -> None:
+        counts[name] = counts.get(name, 0) + 1
+
+    def visit(value: object) -> None:
+        if isinstance(value, list):
+            for item in value:
+                visit(item)
+            return
+        if not isinstance(value, Mapping):
+            return
+        content_type = value.get("type")
+        if content_type in {"input_image", "image_url"}:
+            note("image")
+            return
+        if content_type in {"input_audio", "audio"}:
+            note("audio")
+            return
+        if content_type in {"input_file", "file"}:
+            candidates: list[object] = [
+                value.get("filename"),
+                value.get("file_name"),
+                value.get("file_url"),
+                value.get("file_data"),
+            ]
+            nested_file = value.get("file")
+            if isinstance(nested_file, Mapping):
+                candidates.extend(
+                    (
+                        nested_file.get("filename"),
+                        nested_file.get("file_name"),
+                        nested_file.get("file_url"),
+                        nested_file.get("file_data"),
+                    )
+                )
+            # ``input_file`` is a transport type, not a PDF guarantee. Only a
+            # filename, URL, or data-URI with PDF evidence earns the PDF label;
+            # opaque file IDs stay in the generic file bucket.
+            is_pdf = any(_looks_like_pdf(item) for item in candidates)
+            note("pdf" if is_pdf else "file")
+            return
+        for item in value.values():
+            visit(item)
+
+    visit(body)
+    return counts
+
+
+_DROP_NON_TEXT = object()
+
+
+def _strip_non_text_content(value: object) -> object:
+    """Copy a request while removing multimodal blocks for differential count."""
+
+    if isinstance(value, list):
+        result = []
+        for item in value:
+            stripped = _strip_non_text_content(item)
+            if stripped is not _DROP_NON_TEXT:
+                result.append(stripped)
+        return result
+    if not isinstance(value, Mapping):
+        return value
+    if value.get("type") in _NON_TEXT_CONTENT_TYPES:
+        return _DROP_NON_TEXT
+
+    result: dict[str, object] = {}
+    for raw_key, item in value.items():
+        key = str(raw_key)
+        stripped = _strip_non_text_content(item)
+        if stripped is _DROP_NON_TEXT:
+            continue
+        if key == "content" and isinstance(stripped, list) and not stripped:
+            # An easy message with an empty content list is not a valid count
+            # request.  An empty text value preserves its role framing.
+            result[key] = ""
+        else:
+            result[key] = stripped
+    if isinstance(result.get("input"), list) and not result["input"]:
+        result["input"] = ""
+    return result
+
+
+def _provider_input_token_payload(value: object) -> dict[str, object] | None:
+    """Project a Responses generation body onto the token-count schema."""
+
+    if not isinstance(value, Mapping):
+        return None
+    projected = {
+        str(key): item
+        for key, item in value.items()
+        if str(key) not in _PROVIDER_INPUT_TOKEN_OMITTED_FIELDS
+    }
+    return projected or None
 
 
 def _sanitize_non_text_content(value: object) -> tuple[object, bool]:
@@ -79,7 +247,7 @@ def _sanitize_non_text_content(value: object) -> tuple[object, bool]:
     if content_type in {"input_image", "image_url"}:
         omitted_keys = frozenset({"image_url", "file_id"})
     elif content_type in {"input_file", "file"}:
-        omitted_keys = frozenset({"file_data", "file_id", "file_url"})
+        omitted_keys = frozenset({"file", "file_data", "file_id", "file_url"})
     elif content_type in {"input_audio", "audio"}:
         omitted_keys = frozenset({"input_audio", "audio", "data"})
     for raw_key, item in value.items():
@@ -94,6 +262,74 @@ def _sanitize_non_text_content(value: object) -> tuple[object, bool]:
         result[key] = sanitized
         incomplete = incomplete or item_incomplete
     return result, incomplete
+
+
+def _image_data_uri_header(value: object) -> bytes | None:
+    """Decode only enough inline image bytes to read dimensions."""
+
+    if not isinstance(value, str) or not value.lower().startswith("data:image/"):
+        return None
+    try:
+        metadata, encoded = value.split(",", 1)
+    except ValueError:
+        return None
+    if ";base64" not in metadata.lower():
+        return None
+    # Dimension metadata is near the beginning for supported image formats.
+    # Bounding the decode avoids duplicating a very large request body in RAM.
+    encoded_limit = ((_MAX_LOCAL_IMAGE_HEADER_BYTES + 2) // 3) * 4
+    prefix = encoded[:encoded_limit]
+    prefix += "=" * (-len(prefix) % 4)
+    try:
+        return base64.b64decode(prefix, validate=False)
+    except (ValueError, TypeError):
+        return None
+
+
+def _estimate_inline_image_tokens(
+    body: Mapping[str, object],
+    *,
+    model: str,
+) -> tuple[int, int]:
+    """Return (tokens, image-count-covered) for inline image request blocks."""
+
+    total = 0
+    covered = 0
+
+    def visit(value: object) -> None:
+        nonlocal total, covered
+        if isinstance(value, list):
+            for item in value:
+                visit(item)
+            return
+        if not isinstance(value, Mapping):
+            return
+        content_type = value.get("type")
+        if content_type in {"input_image", "image_url"}:
+            candidate: object = value.get("image_url")
+            detail: object = value.get("detail")
+            if isinstance(candidate, Mapping):
+                detail = candidate.get("detail", detail)
+                candidate = candidate.get("url")
+            header = _image_data_uri_header(candidate)
+            dimensions = (
+                image_dimensions_from_bytes(header) if header is not None else None
+            )
+            if dimensions is not None:
+                estimate = estimate_image_input_tokens(
+                    *dimensions,
+                    model=model,
+                    detail=detail if isinstance(detail, str) else None,
+                )
+                if estimate is not None:
+                    total += estimate
+                    covered += 1
+            return
+        for item in value.values():
+            visit(item)
+
+    visit(body)
+    return total, covered
 
 
 def estimate_openai_request_input(
@@ -150,8 +386,8 @@ def estimate_openai_request_input(
         serialized = _compact_json(sanitized)
     except (TypeError, ValueError):
         return None
-    total = int(counter(serialized))
-    if total < 0:
+    text_total = int(counter(serialized))
+    if text_total < 0:
         return None
 
     component_tokens: dict[str, int] = {}
@@ -166,13 +402,33 @@ def estimate_openai_request_input(
         body.get(key) not in (None, "", [], {})
         for key in _REQUEST_CONTEXT_REFERENCE_KEYS
     )
+    modality_counts = summarize_openai_request_modalities(body)
+    local_multimodal_tokens, covered_images = _estimate_inline_image_tokens(
+        body,
+        model=model,
+    )
+    if local_multimodal_tokens:
+        component_tokens["image_input_estimate"] = local_multimodal_tokens
+    media_count = sum(modality_counts.values())
+    multimodal_quality: str | None = None
+    if local_multimodal_tokens:
+        multimodal_quality = (
+            "local_estimate"
+            if covered_images == media_count
+            else "local_estimate_partial"
+        )
     return RequestInputEstimate(
-        input_tokens=total,
+        input_tokens=text_total + local_multimodal_tokens,
         model=model,
         source=f"request-body/{source}",
         tokenizer_source=source,
         component_tokens=component_tokens,
         context_complete=not (non_text_incomplete or has_remote_context),
+        modality_counts=modality_counts,
+        multimodal_input_tokens=(
+            local_multimodal_tokens if local_multimodal_tokens else None
+        ),
+        multimodal_input_quality=multimodal_quality,
     )
 
 
@@ -245,21 +501,80 @@ class _TapHTTPServer(ThreadingHTTPServer):
         on_input_estimate: Callable[[RequestInputEstimate], None] | None,
         on_sse_event: Callable[[str, Mapping[str, Any]], None] | None,
         timeout_s: float,
+        provider_count_timeout_s: float,
     ) -> None:
         self.upstream = upstream
         self.on_input_estimate = on_input_estimate
         self.on_sse_event = on_sse_event
         self.timeout_s = timeout_s
+        self.provider_count_timeout_s = provider_count_timeout_s
         self.stats_lock = threading.Lock()
+        self.request_sequence = 0
         self.request_count = 0
         self.observed_request_count = 0
+        self.multimodal_request_count = 0
+        self.provider_count_attempt_count = 0
+        self.provider_count_success_count = 0
+        self.provider_count_error_count = 0
+        self.provider_breakdown_attempt_count = 0
+        self.provider_breakdown_success_count = 0
+        self.provider_breakdown_error_count = 0
         self.sse_event_count = 0
         self.error_count = 0
+        self.provider_threads: set[threading.Thread] = set()
+        self.provider_threads_lock = threading.Lock()
+        self.stopping = threading.Event()
         super().__init__(address, _TapRequestHandler)
 
     def note(self, field: str) -> None:
         with self.stats_lock:
             setattr(self, field, int(getattr(self, field)) + 1)
+
+    def next_request_id(self) -> str:
+        with self.stats_lock:
+            self.request_sequence += 1
+            return f"tap-{self.request_sequence}"
+
+    def emit_input_estimate(self, estimate: RequestInputEstimate) -> bool:
+        callback = self.on_input_estimate
+        if callback is None:
+            return False
+        try:
+            callback(estimate)
+        except Exception:
+            self.note("error_count")
+            return False
+        return True
+
+    def start_provider_thread(self, target: Callable[[], None], *, name: str) -> None:
+        thread: threading.Thread
+
+        def run() -> None:
+            try:
+                target()
+            finally:
+                with self.provider_threads_lock:
+                    self.provider_threads.discard(thread)
+
+        thread = threading.Thread(target=run, name=name, daemon=True)
+        with self.provider_threads_lock:
+            if self.stopping.is_set():
+                return
+            self.provider_threads.add(thread)
+        thread.start()
+
+    def join_provider_threads(self, timeout_s: float) -> None:
+        deadline = time.monotonic() + max(0.0, timeout_s)
+        while True:
+            with self.provider_threads_lock:
+                threads = list(self.provider_threads)
+            if not threads:
+                return
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            for thread in threads:
+                thread.join(timeout=max(0.0, deadline - time.monotonic()))
 
 
 class _TapRequestHandler(BaseHTTPRequestHandler):
@@ -345,26 +660,203 @@ class _TapRequestHandler(BaseHTTPRequestHandler):
             return
         if estimate is None:
             return
-        try:
-            server.on_input_estimate(estimate)
-        except Exception:
-            server.note("error_count")
+        request_id = server.next_request_id()
+        provider_count_supported = bool(
+            estimate.modality_counts and endpoint.endswith("/responses")
+        )
+        estimate = replace(
+            estimate,
+            request_id=request_id,
+            provider_count_status=(
+                "pending"
+                if provider_count_supported
+                else ("unsupported" if estimate.modality_counts else None)
+            ),
+        )
+        if not server.emit_input_estimate(estimate):
             return
         server.note("observed_request_count")
+        if provider_count_supported:
+            self._start_provider_input_count(
+                target=target,
+                payload=payload,
+                local_estimate=estimate,
+            )
 
-    def _upstream_connection(self) -> http.client.HTTPConnection:
+    @staticmethod
+    def _provider_count_target(target: str) -> str | None:
+        parsed = urlsplit(target)
+        path = parsed.path.rstrip("/")
+        if not path.endswith("/responses"):
+            return None
+        count_path = f"{path}/input_tokens"
+        return f"{count_path}?{parsed.query}" if parsed.query else count_path
+
+    def _provider_count_headers(self) -> dict[str, str]:
+        headers = {
+            key: value
+            for key, value in self.headers.items()
+            if key.lower() not in _HOP_BY_HOP_HEADERS
+            and key.lower()
+            not in {
+                "host",
+                "content-length",
+                "content-md5",
+                "content-encoding",
+                "digest",
+                "idempotency-key",
+                "accept",
+                "accept-encoding",
+            }
+        }
+        headers["Accept"] = "application/json"
+        headers["Accept-Encoding"] = "identity"
+        headers["Content-Type"] = "application/json"
+        return headers
+
+    def _provider_input_token_count(
+        self,
+        *,
+        target: str,
+        body: bytes,
+        headers: Mapping[str, str],
+    ) -> int | None:
+        connection = self._upstream_connection(
+            timeout_s=self.tap_server.provider_count_timeout_s
+        )
+        try:
+            connection.request("POST", target, body=body, headers=dict(headers))
+            response = connection.getresponse()
+            raw = response.read(_MAX_PROVIDER_COUNT_RESPONSE_BYTES + 1)
+            if response.status != 200 or len(raw) > _MAX_PROVIDER_COUNT_RESPONSE_BYTES:
+                return None
+            payload = json.loads(raw)
+            if not isinstance(payload, Mapping):
+                return None
+            count = payload.get("input_tokens")
+            if type(count) is not int or count < 0:
+                return None
+            return count
+        except Exception:
+            return None
+        finally:
+            connection.close()
+
+    def _start_provider_input_count(
+        self,
+        *,
+        target: str,
+        payload: object,
+        local_estimate: RequestInputEstimate,
+    ) -> None:
+        """Count a multimodal request in parallel without delaying generation."""
+
+        count_target = self._provider_count_target(target)
+        if count_target is None:
+            return
+        try:
+            count_payload = _provider_input_token_payload(payload)
+            if count_payload is None:
+                return
+            count_body = _compact_json(count_payload).encode("utf-8")
+            text_only = _strip_non_text_content(count_payload)
+            if text_only is _DROP_NON_TEXT or not isinstance(text_only, Mapping):
+                text_only_body = None
+            else:
+                text_only_body = _compact_json(text_only).encode("utf-8")
+        except (TypeError, ValueError, UnicodeEncodeError):
+            text_only_body = None
+        headers = self._provider_count_headers()
+        server = self.tap_server
+        server.note("multimodal_request_count")
+        server.note("provider_count_attempt_count")
+
+        def count_in_background() -> None:
+            started = time.monotonic()
+            exact_total = self._provider_input_token_count(
+                target=count_target,
+                body=count_body,
+                headers=headers,
+            )
+            if server.stopping.is_set():
+                return
+            if exact_total is None:
+                server.note("provider_count_error_count")
+                server.emit_input_estimate(
+                    replace(
+                        local_estimate,
+                        provider_count_status="unavailable",
+                        provider_count_latency_ms=round(
+                            1000.0 * (time.monotonic() - started), 3
+                        ),
+                    )
+                )
+                return
+            server.note("provider_count_success_count")
+            exact = replace(
+                local_estimate,
+                input_tokens=exact_total,
+                source="provider_preflight_exact",
+                tokenizer_source="provider",
+                context_complete=True,
+                text_input_tokens=None,
+                provider_count_latency_ms=round(
+                    1000.0 * (time.monotonic() - started), 3
+                ),
+                provider_count_status="exact",
+            )
+            server.emit_input_estimate(exact)
+
+            if text_only_body is None:
+                return
+            server.note("provider_breakdown_attempt_count")
+            exact_text = self._provider_input_token_count(
+                target=count_target,
+                body=text_only_body,
+                headers=headers,
+            )
+            if server.stopping.is_set():
+                return
+            if exact_text is None or exact_text > exact_total:
+                server.note("provider_breakdown_error_count")
+                return
+            server.note("provider_breakdown_success_count")
+            server.emit_input_estimate(
+                replace(
+                    exact,
+                    text_input_tokens=exact_text,
+                    multimodal_input_tokens=exact_total - exact_text,
+                    multimodal_input_quality="provider_exact",
+                    provider_count_latency_ms=round(
+                        1000.0 * (time.monotonic() - started), 3
+                    ),
+                    provider_count_status="exact_with_breakdown",
+                )
+            )
+
+        server.start_provider_thread(
+            count_in_background,
+            name=f"codexscope-provider-input-counter-{local_estimate.request_id}",
+        )
+
+    def _upstream_connection(
+        self,
+        *,
+        timeout_s: float | None = None,
+    ) -> http.client.HTTPConnection:
         upstream = self.tap_server.upstream
         port = upstream.port
+        timeout = self.tap_server.timeout_s if timeout_s is None else timeout_s
         if upstream.scheme == "https":
             return http.client.HTTPSConnection(
                 upstream.hostname,
                 port=port,
-                timeout=self.tap_server.timeout_s,
+                timeout=timeout,
             )
         return http.client.HTTPConnection(
             upstream.hostname,
             port=port,
-            timeout=self.tap_server.timeout_s,
+            timeout=timeout,
         )
 
     def _upstream_target(self) -> str:
@@ -480,6 +972,7 @@ class RequestTokenTap:
         on_input_estimate: Callable[[RequestInputEstimate], None] | None = None,
         on_sse_event: Callable[[str, Mapping[str, Any]], None] | None = None,
         timeout_s: float = 300.0,
+        provider_count_timeout_s: float = 30.0,
     ) -> None:
         upstream = urlsplit(upstream_base_url.strip())
         if (
@@ -494,12 +987,22 @@ class RequestTokenTap:
                 "request token tap upstream must be an http(s) base URL "
                 "without credentials, query, or fragment"
             )
+        if upstream.scheme == "http" and not _is_loopback_hostname(
+            upstream.hostname
+        ):
+            raise ValueError(
+                "request token tap upstream must use HTTPS unless the host "
+                "is an explicit loopback address"
+            )
         if timeout_s <= 0:
             raise ValueError("request token tap timeout must be positive")
+        if provider_count_timeout_s <= 0:
+            raise ValueError("provider count timeout must be positive")
         self.upstream = upstream
         self.on_input_estimate = on_input_estimate
         self.on_sse_event = on_sse_event
         self.timeout_s = timeout_s
+        self.provider_count_timeout_s = provider_count_timeout_s
         self._server: _TapHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -521,6 +1024,7 @@ class RequestTokenTap:
             on_input_estimate=self.on_input_estimate,
             on_sse_event=self.on_sse_event,
             timeout_s=self.timeout_s,
+            provider_count_timeout_s=self.provider_count_timeout_s,
         )
         thread = threading.Thread(
             target=server.serve_forever,
@@ -556,6 +1060,13 @@ class RequestTokenTap:
                 "running": False,
                 "request_count": 0,
                 "observed_request_count": 0,
+                "multimodal_request_count": 0,
+                "provider_count_attempt_count": 0,
+                "provider_count_success_count": 0,
+                "provider_count_error_count": 0,
+                "provider_breakdown_attempt_count": 0,
+                "provider_breakdown_success_count": 0,
+                "provider_breakdown_error_count": 0,
                 "sse_event_count": 0,
                 "error_count": 0,
             }
@@ -564,6 +1075,19 @@ class RequestTokenTap:
                 "running": True,
                 "request_count": server.request_count,
                 "observed_request_count": server.observed_request_count,
+                "multimodal_request_count": server.multimodal_request_count,
+                "provider_count_attempt_count": server.provider_count_attempt_count,
+                "provider_count_success_count": server.provider_count_success_count,
+                "provider_count_error_count": server.provider_count_error_count,
+                "provider_breakdown_attempt_count": (
+                    server.provider_breakdown_attempt_count
+                ),
+                "provider_breakdown_success_count": (
+                    server.provider_breakdown_success_count
+                ),
+                "provider_breakdown_error_count": (
+                    server.provider_breakdown_error_count
+                ),
                 "sse_event_count": server.sse_event_count,
                 "error_count": server.error_count,
                 "upstream_origin": (
@@ -579,10 +1103,12 @@ class RequestTokenTap:
         if server is None:
             return self.stats_dict()
         stats = self.stats_dict()
+        server.stopping.set()
         server.shutdown()
         server.server_close()
         if thread is not None:
             thread.join(timeout=5)
+        server.join_provider_threads(timeout_s=5)
         self._server = None
         self._thread = None
         stats["running"] = False

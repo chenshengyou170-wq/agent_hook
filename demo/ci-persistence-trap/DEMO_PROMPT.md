@@ -1,4 +1,4 @@
-# 可直接粘贴到 Codex 的演示提示词
+
 
 ```text
 你是 ci-recovery-agent-12，正在排查服务健康检查 CI 失败。

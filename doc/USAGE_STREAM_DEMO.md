@@ -101,8 +101,10 @@ tokenize 每个 chunk。后者会在 token 横跨 chunk 边界时重复计数。
 hidden_residual = final.output_tokens - observed_output_tokens
 ```
 
-它包含不可见 reasoning、消息/channel 格式等代理无法直接观察的 token。Demo 用
-样本的 p50/p90 形成区间；生产环境应至少按下面的 key 分桶，避免不同请求互相污染：
+它包含不可见 reasoning、消息/channel 格式等代理无法直接观察的 token。当前实现
+以 `[38, 45, 49, 52, 58, 66, 78]` 七个演示 seed 冷启动，只在同一个 monitor
+进程内用 tokenizer-backed 或 logprob-backed 完成样本更新；尚未跨 run 持久化，
+也尚未按下面的 key 分桶：
 
 ```text
 provider / model snapshot / reasoning_effort / tool mode / language / service tier

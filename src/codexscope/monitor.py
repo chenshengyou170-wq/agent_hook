@@ -18,6 +18,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,7 @@ from .live_status import (
     LiveSessionStatus,
     consume_envelope,
 )
+from .live_security import build_live_security_payload
 from .osaudit import StraceAuditCollector
 from .payment_security import PAYMENT_POLICY_RULES
 from .redaction import redact_event, redact_text
@@ -57,9 +59,12 @@ _PROCESS_STOP_TIMEOUT_SECONDS = 5.0
 _FILE_AUDIT_DEBOUNCE_SECONDS = 0.25
 _LIVE_STATUS_TICK_SECONDS = 0.25
 _LIVE_STATUS_HEARTBEAT_SECONDS = 1.0
+_LIVE_SECURITY_TICK_SECONDS = 0.5
+_OS_AUDIT_MANIFEST_HEARTBEAT_SECONDS = 1.0
 _PREFLIGHT_LOG_POLL_SECONDS = 0.05
 _CODEXSCOPE_PREFLIGHT_TARGET = "codex_core::codexscope_preflight_usage"
 _REQUEST_TAP_PROVIDER_ID = "codexscope_request_tap"
+LINGMOU_SECURITY_PATH_ENV = "CODEXSCOPE_LINGMOU_SECURITY_PATH"
 
 
 class MonitorError(RuntimeError):
@@ -479,6 +484,23 @@ def attach_command(
     if values[:1] == ["--"]:
         values = values[1:]
     return [codex_bin, "--remote", endpoint, "-C", repo, *values]
+
+
+def attach_environment(
+    registry: Mapping[str, Any],
+    base_environment: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Pass the monitor's private Lingmou feed to an aware Codex TUI."""
+
+    environment = dict(os.environ if base_environment is None else base_environment)
+    # Never leak a feed from a previously attached monitor into this process.
+    environment.pop(LINGMOU_SECURITY_PATH_ENV, None)
+    raw_path = registry.get("lingmou_security_path")
+    if isinstance(raw_path, str) and raw_path.strip():
+        path = Path(raw_path).expanduser()
+        if path.is_absolute():
+            environment[LINGMOU_SECURITY_PATH_ENV] = os.fspath(path)
+    return environment
 
 
 def _remove_registry(run_id: str) -> None:
@@ -1002,6 +1024,7 @@ async def monitor_codex(
     file_audit_max_events: int = 100_000,
     os_audit: str = "off",
     os_audit_max_events: int = 200_000,
+    os_audit_profile: str = "behavior",
     security_policy: str = "observe",
     capture_surfaced_reasoning: bool = False,
     request_token_tap_upstream: str | None = None,
@@ -1026,6 +1049,7 @@ async def monitor_codex(
             file_audit_max_events=file_audit_max_events,
             os_audit=os_audit,
             os_audit_max_events=os_audit_max_events,
+            os_audit_profile=os_audit_profile,
             security_policy=security_policy,
             capture_surfaced_reasoning=capture_surfaced_reasoning,
             request_token_tap_upstream=request_token_tap_upstream,
@@ -1050,6 +1074,7 @@ async def _monitor_codex_locked(
     file_audit_max_events: int = 100_000,
     os_audit: str = "off",
     os_audit_max_events: int = 200_000,
+    os_audit_profile: str = "behavior",
     security_policy: str = "observe",
     capture_surfaced_reasoning: bool = False,
     request_token_tap_upstream: str | None = None,
@@ -1070,6 +1095,8 @@ async def _monitor_codex_locked(
         raise ValueError("os_audit must be 'off', 'auto', or 'strace'")
     if not 1 <= os_audit_max_events <= 10_000_000:
         raise ValueError("os_audit_max_events must be between 1 and 10000000")
+    if os_audit_profile not in {"behavior", "focused", "full"}:
+        raise ValueError("os_audit_profile must be 'behavior', 'focused', or 'full'")
     if security_policy not in {"observe", "enforce"}:
         raise ValueError("security_policy must be 'observe' or 'enforce'")
     stop_event = external_stop or asyncio.Event()
@@ -1182,9 +1209,12 @@ async def _monitor_codex_locked(
             "request_body_persistence": False,
             "credential_persistence": False,
             "bind_host": "127.0.0.1",
+            "multimodal_provider_preflight": "parallel_best_effort",
+            "multimodal_breakdown": "provider_differential",
             "limitations": [
                 "provider_final_usage_remains_authoritative",
-                "non_text_and_remote_context_are_partial",
+                "multimodal_is_partial_when_provider_count_is_unavailable",
+                "modality_breakdown_is_derived_not_provider_itemized",
                 "direct_upstream_connection_does_not_apply_system_proxy",
             ],
         },
@@ -1231,6 +1261,7 @@ async def _monitor_codex_locked(
             "backend": None,
             "raw_schema": "codexscope.os_audit.v1",
             "max_events": os_audit_max_events,
+            "trace_profile": os_audit_profile,
             "scope": "appserver_descendant_process_tree",
             "capabilities": {
                 "pid": True,
@@ -1256,6 +1287,7 @@ async def _monitor_codex_locked(
                 "events_can_be_lost_at_configured_or_storage_limits",
                 "encrypted_network_payloads_are_not_decrypted",
             ],
+            "intentional_filtering": os_audit_profile == "behavior",
         },
     }
     atomic_json_dump(layout.manifest, manifest)
@@ -1272,6 +1304,7 @@ async def _monitor_codex_locked(
     appserver_watch: asyncio.Task[int] | None = None
     stop_task: asyncio.Task[bool] | None = None
     live_status_tick_task: asyncio.Task[None] | None = None
+    live_security_tick_task: asyncio.Task[None] | None = None
     preflight_usage_task: asyncio.Task[None] | None = None
     snapshot_worker: asyncio.Task[None] | None = None
     file_audit_debounce_task: asyncio.Task[None] | None = None
@@ -1292,6 +1325,7 @@ async def _monitor_codex_locked(
     live_status = LiveSessionStatus()
     printer = LivePrinter(live_status)
     live_status_path = layout.root / "live_status.json"
+    live_security_path = layout.root / "live_security.json"
     token_reconciliation_path = layout.root / "token_reconciliation_history.json"
     persisted_reconciliation_count = -1
     caught: BaseException | None = None
@@ -1369,6 +1403,26 @@ async def _monitor_codex_locked(
                 pass
             else:
                 last_persisted_mono = now_mono
+
+    def persist_live_security() -> None:
+        status_payload = json_load(live_status_path)
+        if not isinstance(status_payload, Mapping):
+            raise ValueError("live status payload must be an object")
+        atomic_json_dump(
+            live_security_path,
+            build_live_security_payload(status_payload, run_dir=layout.root),
+        )
+
+    async def live_security_tick_loop() -> None:
+        """Persist the same bounded security DTO consumed by the Lingmou web UI."""
+
+        while True:
+            await asyncio.sleep(_LIVE_SECURITY_TICK_SECONDS)
+            try:
+                persist_live_security()
+            except (OSError, ValueError):
+                # The TUI feed is best-effort and must not stop trace capture.
+                pass
 
     async def preflight_usage_log_loop() -> None:
         """Follow Codex's count-only preflight trace and update live status."""
@@ -1775,7 +1829,9 @@ async def _monitor_codex_locked(
 
     def apply_request_input_estimate(observation: RequestInputEstimate) -> None:
         tokenizer_backed = "tokenizer" in observation.tokenizer_source
-        if not observation.context_complete:
+        if observation.source == "provider_preflight_exact":
+            source = "provider_preflight_exact"
+        elif not observation.context_complete:
             source = "request_body_partial"
         elif tokenizer_backed:
             source = "request_body_tokenized"
@@ -1788,6 +1844,13 @@ async def _monitor_codex_locked(
             tokenizer_source=observation.tokenizer_source,
             component_tokens=observation.component_tokens,
             context_complete=observation.context_complete,
+            request_id=observation.request_id,
+            modality_counts=observation.modality_counts,
+            text_input_tokens=observation.text_input_tokens,
+            multimodal_input_tokens=observation.multimodal_input_tokens,
+            multimodal_input_quality=observation.multimodal_input_quality,
+            provider_count_latency_ms=observation.provider_count_latency_ms,
+            provider_count_status=observation.provider_count_status,
         )
         if not changed:
             return
@@ -1891,6 +1954,7 @@ async def _monitor_codex_locked(
         """Surface a reader failure/limit while an interactive run is active."""
 
         nonlocal stop_reason
+        last_manifest_update = 0.0
         stats_method = getattr(collector, "stats_dict", None)
         if not callable(stats_method):
             # Older/injected collectors still receive definitive close-time
@@ -1909,7 +1973,28 @@ async def _monitor_codex_locked(
             if callable(running):
                 running = running()
             unexpected_stop = running is False and not stopping
-            if not unexpected_stop and not _os_audit_runtime_loss(stats):
+            runtime_loss = _os_audit_runtime_loss(stats)
+            now_mono = time.monotonic()
+            if not unexpected_stop and not runtime_loss:
+                if (
+                    now_mono - last_manifest_update
+                    < _OS_AUDIT_MANIFEST_HEARTBEAT_SECONDS
+                ):
+                    continue
+                manifest["os_audit"].update(
+                    {
+                        "status": "running",
+                        "known_loss_detected": False,
+                        "collector": stats,
+                    }
+                )
+                try:
+                    await persist_manifest()
+                    last_manifest_update = now_mono
+                except BaseException as exc:
+                    manifest["os_audit"]["manifest_update_error"] = _error_record(
+                        exc
+                    )
                 continue
             manifest["os_audit"].update(
                 {
@@ -2041,6 +2126,7 @@ async def _monitor_codex_locked(
                         repo,
                         layout.os_audit_raw,
                         max_events=os_audit_max_events,
+                        trace_profile=os_audit_profile,
                     ).start()
                 )
             except Exception as exc:
@@ -2058,6 +2144,7 @@ async def _monitor_codex_locked(
                         "requested": os_audit,
                         "status": "unavailable",
                         "known_loss_detected": False,
+                        "trace_profile": os_audit_profile,
                         "error": _error_record(exc),
                     },
                 )
@@ -2189,7 +2276,7 @@ async def _monitor_codex_locked(
             on_disconnect=on_disconnect,
             callback_barrier=is_snapshot_boundary,
             message_interceptor=(
-                intercept_dangerous_command_approval
+                partial(intercept_dangerous_command_approval, workspace=repo)
                 if security_policy == "enforce"
                 else None
             ),
@@ -2204,6 +2291,7 @@ async def _monitor_codex_locked(
             "endpoint": gateway.endpoint,
             "repo": os.fspath(repo),
             "run_dir": os.fspath(layout.root),
+            "lingmou_security_path": os.fspath(live_security_path),
             "codex_bin": codex_bin,
             "started_at": manifest["started_at"],
         }
@@ -2250,10 +2338,18 @@ async def _monitor_codex_locked(
             persist_live_status()
         except OSError:
             pass
+        try:
+            persist_live_security()
+        except (OSError, ValueError):
+            pass
         printer.render_status(force=True)
         live_status_tick_task = asyncio.create_task(
             live_status_tick_loop(),
             name="codexscope-live-status-tick",
+        )
+        live_security_tick_task = asyncio.create_task(
+            live_security_tick_loop(),
+            name="codexscope-live-security-tick",
         )
 
         appserver_watch = asyncio.create_task(appserver.wait(), name="codexscope-appserver")
@@ -2283,6 +2379,16 @@ async def _monitor_codex_locked(
                 live_status_tick_task.cancel()
             try:
                 await live_status_tick_task
+            except asyncio.CancelledError:
+                pass
+            except BaseException as exc:
+                cleanup_errors.append(_error_record(exc))
+
+        if live_security_tick_task is not None:
+            if not live_security_tick_task.done():
+                live_security_tick_task.cancel()
+            try:
+                await live_security_tick_task
             except asyncio.CancelledError:
                 pass
             except BaseException as exc:
@@ -2408,6 +2514,7 @@ async def _monitor_codex_locked(
                 "status": manifest["os_audit"]["status"],
                 "known_loss_detected": known_loss,
                 "scope": "appserver_descendant_process_tree",
+                "trace_profile": os_audit_profile,
                 "collector": os_stats,
             }
             if os_close_error is not None:
@@ -2655,6 +2762,10 @@ async def _monitor_codex_locked(
                 finished_at=str(manifest["finished_at"]),
             )
         except OSError as exc:
+            cleanup_errors.append(_error_record(exc))
+        try:
+            persist_live_security()
+        except (OSError, ValueError) as exc:
             cleanup_errors.append(_error_record(exc))
 
     if caught is not None:

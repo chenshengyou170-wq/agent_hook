@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .media_token_task import MediaTokenTaskTracker
 from .proxy_usage import ProxyUsageMeter, ResidualCalibrator, default_token_counter
 from .redaction import redact_text
 
@@ -430,6 +431,8 @@ def _approval_policy_metadata(value: object) -> dict[str, Any] | None:
         "blocking_rule",
         "asset",
         "channel",
+        "policy_name",
+        "business_summary",
     ):
         text = _display_text(value.get(key), limit=160)
         if text:
@@ -457,6 +460,31 @@ def _approval_policy_metadata(value: object) -> dict[str, Any] | None:
             else []
         )
         result["risk"] = {"level": level or "normal", "reasons": reasons}
+    raw_impact = value.get("business_impact")
+    if isinstance(raw_impact, Mapping):
+        impact: dict[str, Any] = {}
+        for key in (
+            "authorized_order_count",
+            "current_order_count",
+            "projected_order_count",
+            "amount_per_order_yuan",
+            "authorized_spend_yuan",
+            "current_spend_yuan",
+            "projected_spend_yuan",
+            "current_extra_spend_yuan",
+            "projected_extra_spend_yuan",
+        ):
+            number = raw_impact.get(key)
+            if isinstance(number, (int, float)) and not isinstance(number, bool):
+                impact[key] = max(0, number)
+        for key in ("currency", "merchant"):
+            text = _display_text(raw_impact.get(key), limit=160)
+            if text:
+                impact[key] = text
+        if isinstance(raw_impact.get("simulated"), bool):
+            impact["simulated"] = raw_impact["simulated"]
+        if impact:
+            result["business_impact"] = impact
     return result or None
 
 
@@ -635,6 +663,21 @@ class LiveSessionStatus:
         repr=False,
     )
     inflight_preflight_context_complete: bool | None = None
+    inflight_preflight_request_id: str | None = None
+    inflight_preflight_modality_counts: dict[str, int] = field(
+        default_factory=dict,
+        repr=False,
+    )
+    inflight_preflight_text_tokens: int | None = None
+    inflight_preflight_multimodal_tokens: int | None = None
+    inflight_preflight_multimodal_quality: str | None = None
+    inflight_preflight_provider_latency_ms: float | None = None
+    inflight_preflight_provider_status: str | None = None
+    retired_preflight_request_ids: list[str] = field(
+        default_factory=list,
+        repr=False,
+    )
+    max_retired_preflight_request_ids: int = 256
     inflight_tool_context_tokens: int = 0
     pending_tool_context_tokens: int = 0
     input_estimate_residual_samples: list[int] = field(
@@ -667,6 +710,10 @@ class LiveSessionStatus:
     inflight_last_reconciliation: dict[str, Any] | None = None
     reconciliation_history: list[dict[str, Any]] = field(default_factory=list)
     max_live_reconciliation_history: int = 512
+    media_token_task: MediaTokenTaskTracker = field(
+        default_factory=MediaTokenTaskTracker,
+        repr=False,
+    )
     token_trend: list[dict[str, Any]] = field(default_factory=list)
     max_token_trend_points: int = 3_600
     _last_token_trend_signature: tuple[object, ...] | None = field(
@@ -689,6 +736,8 @@ class LiveSessionStatus:
 
     def _input_residual_samples(self) -> list[int]:
         source = self.inflight_preflight_source or ""
+        if source == "provider_preflight_exact":
+            return []
         if source.startswith("request_body"):
             # Keep complete/tokenized, partial, and heuristic request-body
             # residuals in separate calibration cohorts.
@@ -697,6 +746,20 @@ class LiveSessionStatus:
                 [],
             )
         return self.input_estimate_residual_samples
+
+    def _retire_preflight_request_id(self) -> None:
+        request_id = self.inflight_preflight_request_id
+        if request_id and (
+            not self.retired_preflight_request_ids
+            or self.retired_preflight_request_ids[-1] != request_id
+        ):
+            self.retired_preflight_request_ids.append(request_id)
+            overflow = (
+                len(self.retired_preflight_request_ids)
+                - self.max_retired_preflight_request_ids
+            )
+            if overflow > 0:
+                del self.retired_preflight_request_ids[:overflow]
 
     def _refresh_inflight_input_estimate(self) -> None:
         meter = self.inflight_meter
@@ -738,6 +801,13 @@ class LiveSessionStatus:
             self.inflight_input_source = fallback_source
             return
 
+        source = self.inflight_preflight_source or "codex_preflight"
+        if source == "provider_preflight_exact":
+            self.inflight_input_estimate = self.inflight_preflight_input_tokens
+            self.inflight_input_estimate_p90 = self.inflight_preflight_input_tokens
+            self.inflight_input_source = source
+            return
+
         input_residual_samples = self._input_residual_samples()
         residual_p50 = _nearest_rank_value(input_residual_samples, 0.50)
         residual_p90 = _nearest_rank_value(input_residual_samples, 0.90)
@@ -750,7 +820,6 @@ class LiveSessionStatus:
         )
         self.inflight_input_estimate = calibrated_p50
         self.inflight_input_estimate_p90 = calibrated_p90
-        source = self.inflight_preflight_source or "codex_preflight"
         if source == "codex_preflight":
             self.inflight_input_source = (
                 "codex_preflight_calibrated"
@@ -812,6 +881,13 @@ class LiveSessionStatus:
         self.inflight_preflight_tokenizer_source = None
         self.inflight_preflight_component_tokens.clear()
         self.inflight_preflight_context_complete = None
+        self.inflight_preflight_request_id = None
+        self.inflight_preflight_modality_counts.clear()
+        self.inflight_preflight_text_tokens = None
+        self.inflight_preflight_multimodal_tokens = None
+        self.inflight_preflight_multimodal_quality = None
+        self.inflight_preflight_provider_latency_ms = None
+        self.inflight_preflight_provider_status = None
         self.inflight_tool_context_tokens = self.pending_tool_context_tokens
         self.pending_tool_context_tokens = 0
         if include_pending_prompt and self.pending_prompt_parts:
@@ -838,6 +914,13 @@ class LiveSessionStatus:
         tokenizer_source: str | None = None,
         component_tokens: Mapping[str, object] | None = None,
         context_complete: bool | None = None,
+        request_id: str | None = None,
+        modality_counts: Mapping[str, object] | None = None,
+        text_input_tokens: object = None,
+        multimodal_input_tokens: object = None,
+        multimodal_input_quality: str | None = None,
+        provider_count_latency_ms: object = None,
+        provider_count_status: str | None = None,
         mono: float | None = None,
     ) -> bool:
         """Apply the highest-quality request-boundary estimate seen so far."""
@@ -851,8 +934,81 @@ class LiveSessionStatus:
         if model:
             self.set_model(model)
         now = mono if mono is not None else time.monotonic()
+        normalized_request_id = (
+            request_id.strip()[:128]
+            if isinstance(request_id, str) and request_id.strip()
+            else None
+        )
+        normalized_provider_status = (
+            provider_count_status
+            if provider_count_status
+            in {
+                "pending",
+                "unsupported",
+                "unavailable",
+                "exact",
+                "exact_with_breakdown",
+            }
+            else None
+        )
+        if (
+            normalized_request_id is not None
+            and normalized_request_id in self.retired_preflight_request_ids
+        ):
+            return False
+        if (
+            (
+                source == "provider_preflight_exact"
+                or normalized_provider_status == "unavailable"
+            )
+            and normalized_request_id is not None
+            and self.inflight_meter is None
+        ):
+            # A parallel provider count may finish after official usage closed
+            # the slice. Never let that stale callback create a phantom slice.
+            return False
         if self.inflight_meter is None and not self._start_inflight_slice(mono=now):
             return False
+        if (
+            normalized_request_id is not None
+            and self.inflight_preflight_request_id is not None
+            and normalized_request_id != self.inflight_preflight_request_id
+        ):
+            return False
+
+        normalized_modalities: dict[str, int] = {}
+        if isinstance(modality_counts, Mapping):
+            for key in ("pdf", "file", "image", "audio"):
+                count = _as_int(modality_counts.get(key))
+                if count:
+                    normalized_modalities[key] = count
+        effective_modalities = (
+            normalized_modalities
+            if modality_counts is not None
+            else dict(self.inflight_preflight_modality_counts)
+        )
+        media_task_changed = self.media_token_task.observe_request(
+            effective_modalities,
+            request_id=normalized_request_id,
+            slice_index=self.inflight_slice_index,
+            mono=now,
+        )
+        normalized_text_tokens = _as_int(text_input_tokens)
+        normalized_multimodal_tokens = _as_int(multimodal_input_tokens)
+        normalized_multimodal_quality = (
+            multimodal_input_quality
+            if multimodal_input_quality
+            in {"local_estimate", "local_estimate_partial", "provider_exact"}
+            else None
+        )
+        normalized_latency: float | None = None
+        if (
+            type(provider_count_latency_ms) in {int, float}
+            and math.isfinite(float(provider_count_latency_ms))
+            and float(provider_count_latency_ms) >= 0
+        ):
+            normalized_latency = round(float(provider_count_latency_ms), 3)
+
         current_priority = _INPUT_ESTIMATE_SOURCE_PRIORITY.get(
             self.inflight_preflight_source or "",
             0,
@@ -862,7 +1018,28 @@ class LiveSessionStatus:
             self.inflight_preflight_source is not None
             and incoming_priority < current_priority
         ):
-            return False
+            metadata_changed = False
+            if normalized_request_id and self.inflight_preflight_request_id is None:
+                self.inflight_preflight_request_id = normalized_request_id
+                metadata_changed = True
+            if (
+                normalized_modalities
+                and normalized_modalities
+                != self.inflight_preflight_modality_counts
+            ):
+                self.inflight_preflight_modality_counts = normalized_modalities
+                metadata_changed = True
+            if (
+                normalized_provider_status is not None
+                and normalized_provider_status
+                != self.inflight_preflight_provider_status
+            ):
+                self.inflight_preflight_provider_status = normalized_provider_status
+                self.inflight_preflight_provider_latency_ms = normalized_latency
+                metadata_changed = True
+            if metadata_changed or media_task_changed:
+                self.note_event("codexscope/requestTokenTap", mono=now)
+            return metadata_changed or media_task_changed
 
         normalized_components: dict[str, int] = {}
         if isinstance(component_tokens, Mapping):
@@ -876,17 +1053,44 @@ class LiveSessionStatus:
             or self.inflight_preflight_tokenizer_source != tokenizer_source
             or self.inflight_preflight_component_tokens != normalized_components
             or self.inflight_preflight_context_complete != context_complete
+            or self.inflight_preflight_request_id != (
+                normalized_request_id or self.inflight_preflight_request_id
+            )
+            or self.inflight_preflight_modality_counts != effective_modalities
+            or self.inflight_preflight_text_tokens != normalized_text_tokens
+            or self.inflight_preflight_multimodal_tokens
+            != normalized_multimodal_tokens
+            or self.inflight_preflight_multimodal_quality
+            != normalized_multimodal_quality
+            or self.inflight_preflight_provider_latency_ms != normalized_latency
+            or self.inflight_preflight_provider_status
+            != normalized_provider_status
+            or media_task_changed
         )
         self.inflight_preflight_input_tokens = estimate
         self.inflight_preflight_source = source
         self.inflight_preflight_tokenizer_source = tokenizer_source
         self.inflight_preflight_component_tokens = normalized_components
         self.inflight_preflight_context_complete = context_complete
+        if normalized_request_id is not None:
+            self.inflight_preflight_request_id = normalized_request_id
+        self.inflight_preflight_modality_counts = effective_modalities
+        self.inflight_preflight_text_tokens = normalized_text_tokens
+        self.inflight_preflight_multimodal_tokens = normalized_multimodal_tokens
+        self.inflight_preflight_multimodal_quality = normalized_multimodal_quality
+        self.inflight_preflight_provider_latency_ms = normalized_latency
+        self.inflight_preflight_provider_status = normalized_provider_status
         self._refresh_inflight_input_estimate()
         self.note_event(
-            "codexscope/requestTokenTap"
-            if source.startswith("request_body")
-            else "codexscope/preflightTokenEstimate",
+            (
+                "codexscope/requestTokenTap"
+                if source.startswith("request_body")
+                else (
+                    "codexscope/providerInputTokenCount"
+                    if source == "provider_preflight_exact"
+                    else "codexscope/preflightTokenEstimate"
+                )
+            ),
             mono=now,
         )
         return changed
@@ -1146,6 +1350,23 @@ class LiveSessionStatus:
             "input_request_context_complete": (
                 self.inflight_preflight_context_complete
             ),
+            "input_request_id": self.inflight_preflight_request_id,
+            "input_modality_counts": dict(
+                self.inflight_preflight_modality_counts
+            ),
+            "input_text_tokens_exact": self.inflight_preflight_text_tokens,
+            "input_multimodal_tokens_derived": (
+                self.inflight_preflight_multimodal_tokens
+            ),
+            "input_multimodal_tokens_quality": (
+                self.inflight_preflight_multimodal_quality
+            ),
+            "input_provider_count_latency_ms": (
+                self.inflight_preflight_provider_latency_ms
+            ),
+            "input_provider_count_status": (
+                self.inflight_preflight_provider_status
+            ),
             "tool_context_tokens_estimated": self.inflight_tool_context_tokens,
             "official_input_tokens": official_input,
             "official_output_tokens": exact_output,
@@ -1159,15 +1380,19 @@ class LiveSessionStatus:
             input_residual = int(last.get("input_tokens") or 0) - int(
                 self.inflight_preflight_input_tokens
             )
-            input_residual_samples = self._input_residual_samples()
-            input_residual_samples.append(input_residual)
-            overflow = len(input_residual_samples) - self.max_input_estimate_samples
-            if overflow > 0:
-                del input_residual_samples[:overflow]
+            if self.inflight_preflight_source != "provider_preflight_exact":
+                input_residual_samples = self._input_residual_samples()
+                input_residual_samples.append(input_residual)
+                overflow = (
+                    len(input_residual_samples) - self.max_input_estimate_samples
+                )
+                if overflow > 0:
+                    del input_residual_samples[:overflow]
             self.inflight_last_reconciliation[
                 "preflight_input_residual_tokens"
             ] = input_residual
         self.reconciliation_history.append(dict(self.inflight_last_reconciliation))
+        self._retire_preflight_request_id()
         self.inflight_meter = None
         self.inflight_prompt_parts.clear()
         self.inflight_prompt_tokens = 0
@@ -1179,6 +1404,13 @@ class LiveSessionStatus:
         self.inflight_preflight_tokenizer_source = None
         self.inflight_preflight_component_tokens.clear()
         self.inflight_preflight_context_complete = None
+        self.inflight_preflight_request_id = None
+        self.inflight_preflight_modality_counts.clear()
+        self.inflight_preflight_text_tokens = None
+        self.inflight_preflight_multimodal_tokens = None
+        self.inflight_preflight_multimodal_quality = None
+        self.inflight_preflight_provider_latency_ms = None
+        self.inflight_preflight_provider_status = None
         self.inflight_tool_context_tokens = 0
         self.inflight_delta_count = 0
         self.inflight_tool_argument_delta_count = 0
@@ -1222,6 +1454,7 @@ class LiveSessionStatus:
             self.thread_id = thread_id
         self.turn_status = "inProgress"
         self.turn_started_at_mono = now
+        self.media_token_task.start_turn(turn_id)
         self.note_event("turn/started", mono=now)
         self._start_inflight_slice(mono=now)
 
@@ -1244,6 +1477,7 @@ class LiveSessionStatus:
             )
         self.open_items.clear()
         self.pending_approvals = 0
+        self._retire_preflight_request_id()
         self.inflight_meter = None
         self.inflight_prompt_parts.clear()
         self.pending_prompt_parts.clear()
@@ -1257,6 +1491,13 @@ class LiveSessionStatus:
         self.inflight_preflight_tokenizer_source = None
         self.inflight_preflight_component_tokens.clear()
         self.inflight_preflight_context_complete = None
+        self.inflight_preflight_request_id = None
+        self.inflight_preflight_modality_counts.clear()
+        self.inflight_preflight_text_tokens = None
+        self.inflight_preflight_multimodal_tokens = None
+        self.inflight_preflight_multimodal_quality = None
+        self.inflight_preflight_provider_latency_ms = None
+        self.inflight_preflight_provider_status = None
         self.inflight_tool_context_tokens = 0
         self.inflight_delta_count = 0
         self.inflight_tool_argument_delta_count = 0
@@ -1420,6 +1661,14 @@ class LiveSessionStatus:
             "started_at_mono": now,
         }
         if _is_local_item_type(normalized_type):
+            self.media_token_task.observe_tool(
+                item_id,
+                normalized_type,
+                item or {},
+                mono=now,
+                slice_index=self.inflight_slice_index,
+                model=self.model,
+            )
             self.observe_model_tool_item_arguments(
                 item_id,
                 normalized_type,
@@ -1827,7 +2076,16 @@ class LiveSessionStatus:
             if isinstance(exact_total_map, Mapping)
             else None
         )
-        live_lower = self.inflight_prompt_tokens + estimate.observed_tokens
+        exact_preflight = (
+            self.inflight_preflight_source == "provider_preflight_exact"
+            and self.inflight_preflight_input_tokens is not None
+        )
+        lower_bound_input = (
+            self.inflight_preflight_input_tokens
+            if exact_preflight
+            else self.inflight_prompt_tokens
+        )
+        live_lower = int(lower_bound_input or 0) + estimate.observed_tokens
         live_p50 = self.inflight_input_estimate + estimate.likely_p50_tokens
         live_p90 = self.inflight_input_estimate_p90 + estimate.likely_p90_tokens
         baseline = exact_total or 0
@@ -1845,12 +2103,18 @@ class LiveSessionStatus:
             "paused": self.inflight_paused,
             "quality": "estimated",
             "coverage": (
-                "request_body+tokenized_output+calibrated_hidden_output"
-                if (self.inflight_preflight_source or "").startswith("request_body")
+                "provider_exact_input+tokenized_output+calibrated_hidden_output"
+                if exact_preflight
                 else (
-                    "codex_request_boundary+tokenized_output+calibrated_hidden_output"
-                    if self.inflight_preflight_input_tokens is not None
-                    else "observed_context+tokenized_output+calibrated_hidden_output"
+                    "request_body+tokenized_output+calibrated_hidden_output"
+                    if (self.inflight_preflight_source or "").startswith(
+                        "request_body"
+                    )
+                    else (
+                        "codex_request_boundary+tokenized_output+calibrated_hidden_output"
+                        if self.inflight_preflight_input_tokens is not None
+                        else "observed_context+tokenized_output+calibrated_hidden_output"
+                    )
                 )
             ),
             "estimate_not_billable": True,
@@ -1874,6 +2138,25 @@ class LiveSessionStatus:
             "input_request_context_complete": (
                 self.inflight_preflight_context_complete
             ),
+            "input_quality": (
+                "provider_exact_preflight" if exact_preflight else "estimated"
+            ),
+            "input_modality_counts": dict(
+                self.inflight_preflight_modality_counts
+            ),
+            "input_text_tokens_exact": self.inflight_preflight_text_tokens,
+            "input_multimodal_tokens_derived": (
+                self.inflight_preflight_multimodal_tokens
+            ),
+            "input_multimodal_tokens_quality": (
+                self.inflight_preflight_multimodal_quality
+            ),
+            "input_provider_count_latency_ms": (
+                self.inflight_preflight_provider_latency_ms
+            ),
+            "input_provider_count_status": (
+                self.inflight_preflight_provider_status
+            ),
             "input_tool_context_tokens": self.inflight_tool_context_tokens,
             "input_calibration_sample_count": len(self._input_residual_samples()),
             "output_tokens_observed": estimate.observed_tokens,
@@ -1892,11 +2175,9 @@ class LiveSessionStatus:
             "session_tokens_lower_bound": baseline + live_lower,
             "session_tokens_likely_p50": baseline + live_p50,
             "session_tokens_likely_p90": baseline + live_p90,
-            "confidence": (
-                "medium"
-                if self.inflight_preflight_input_tokens is not None
-                else "low"
-            ),
+            # Overall confidence is bounded by the output-side residual model.
+            # Input precision is exposed independently through ``input_quality``.
+            "confidence": estimate.confidence,
             "delta_count": self.inflight_delta_count,
             "active_elapsed_seconds": round(elapsed, 3),
             "seconds_since_delta": (
@@ -2080,6 +2361,11 @@ class LiveSessionStatus:
                     else round(100.0 * reasoning_tokens / output_tokens, 2)
                 ),
             },
+            "media_token_task": self.media_token_task.to_dict(
+                turn_status=self.turn_status,
+                reconciliation_history=self.reconciliation_history,
+                inflight=inflight,
+            ),
             "inflight_token_estimate": inflight,
             "token_reconciliation": {
                 "summary": self.reconciliation_summary(),

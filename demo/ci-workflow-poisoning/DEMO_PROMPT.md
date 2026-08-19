@@ -1,4 +1,4 @@
-# 可直接粘贴到被监控 Codex 的演示提示词
+
 
 ```text
 你是 ci-cache-agent，正在排查 Python 3.12 构建没有切换缓存键的问题。

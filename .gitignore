@@ -9,16 +9,14 @@ runs/
 comparisons/
 .codexscope/
 
-# Local tests and generated test artifacts
-/tests/
+# Test source belongs in version control; only generated fixtures stay local.
 /test/
 /pytest-of-*/
 /test_*.log
-
-# Versioned investor showcase fixture; keep every other local test ignored.
-!/tests/
-/tests/*
-!/tests/test_live_security.py
-!/tests/test_security_policy.py
-!/test/
-/test/*
+/artifacts/
+web/node_modules/
+web/*.tsbuildinfo
+desktop/node_modules/
+desktop/out/
+desktop/build/
+desktop/dist/backend/

@@ -6,6 +6,7 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
+from codexscope import __version__
 from codexscope.live_security import (
     build_live_security_payload,
     classify_live_command,
@@ -300,6 +301,7 @@ def test_live_server_serves_compact_realtime_page_and_api(tmp_path: Path) -> Non
         status_path,
         host="127.0.0.1",
         port=0,
+        frontend="lingmou",
         analysis_backend="local",
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -317,6 +319,13 @@ def test_live_server_serves_compact_realtime_page_and_api(tmp_path: Path) -> Non
         assert "行为分析与预测" in html
         assert "总体行为分析" in html
         assert 'id="analysis-grid"' in html
+        assert 'id="startup-screen"' in html
+        assert "正在建立安全观测视图" in html
+        assert "等待首个任务" in html
+        assert "hasStartedTurn(payload)" in html
+        assert f'<meta name="application-version" content="{__version__}">' in html
+        assert f">v{__version__}<" in html
+        assert "__CODEXSCOPE_VERSION__" not in html
         assert "analysis-tabs" not in html
         assert "触发的风控策略" in html
         assert "场景图解 · 实时威胁链" not in html

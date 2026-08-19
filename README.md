@@ -56,6 +56,97 @@ codexscope --help
 Both installation paths resolve the `websockets` dependency used by the
 interactive Unix-socket gateway; it does not need to be installed separately.
 
+## Lingmou interactive workbench (P0)
+
+The interactive workbench is the browser client for a local monitored Codex
+session. It accepts prompts, streams Agent messages and plans, shows commands,
+tools and file changes, supports mid-turn steer and stop, and owns the approval
+dialog. A browser refresh replays the ordered local event journal and then
+continues the same live stream.
+
+The current UI is task-driven and explanation-first: activities are grouped by
+the Agent's public plan steps, command and tool cards explain purpose and
+side-effects before showing raw data, and Linux syscall evidence is aggregated
+under its correlated command. The deterministic explainer never changes an
+approval or policy decision. At narrow widths the evidence and session columns
+become click-open drawers instead of hover panels.
+
+Start it in two terminals:
+
+```bash
+# terminal 1: local app-server, capture gateway, and deterministic policy gate
+codexscope monitor -C /path/to/project \
+  --file-audit auto --os-audit auto --security-policy enforce
+
+# terminal 2: loopback API and React workbench
+codexscope workbench --open-browser
+```
+
+Open `http://127.0.0.1:8766/` and enter the prompt there. Do not run
+`codexscope attach` at the same time: the workbench is itself the one active
+frontend connected to the monitor. The request path remains entirely local
+until Codex makes its normal model request:
+
+```text
+browser → 127.0.0.1 workbench API → private Unix gateway
+        → local codex app-server → configured Codex model provider
+```
+
+The browser never receives the Unix-socket path as a usable transport and can
+only call bounded task, steer, stop, approval, replay, and event-stream APIs.
+Loopback remains the default. A trusted-LAN deployment must bind one explicit
+private IP, provide TLS, and opt in with `--allow-lan`; the server refuses
+`0.0.0.0` and protects HTTP plus WebSocket access with a generated capability
+token. For example:
+
+```bash
+codexscope workbench \
+  --host 192.168.31.108 --port 8766 --allow-lan \
+  --ssl-certfile /private/path/lingmou.crt \
+  --ssl-keyfile /private/path/lingmou.key
+```
+
+Credentials are always redacted. By default, prompt and Agent message text stay rich only in
+the running workbench process; the private JSONL replay journal stores their
+hashes and lengths. Use `--persist-conversation` only when full local replay is
+required. See [`doc/LINGMOU_WORKBENCH.md`](doc/LINGMOU_WORKBENCH.md) for the
+event contract, approval semantics, and security acceptance procedure. The
+completed real-model P0 run is recorded in
+[`doc/REAL_LINGMOU_WORKBENCH_ACCEPTANCE.md`](doc/REAL_LINGMOU_WORKBENCH_ACCEPTANCE.md).
+
+The workbench also includes a scenario-independent investigation replay surface
+anchored on risky or blocked behavior. It rebuilds a project-level SQLite query
+index from the append-only per-run journals, correlates file identity/content
+versions plus process, executable, network-target, Item/Turn, and policy
+entities, and presents a six-stage minimal evidence chain before the full graph.
+The selected case refreshes while the real task runs. Time proximity, target
+equality, and same-Turn ordering remain explicitly non-causal. See
+[`doc/LINGMOU_INVESTIGATION_REPLAY.md`](doc/LINGMOU_INVESTIGATION_REPLAY.md), or
+launch the safe local simulation after building the web app:
+
+```bash
+.venv/bin/python scripts/run_investigation_replay_demo.py --open-browser
+```
+
+### Lingmou desktop app
+
+The Linux desktop app wraps that local workbench in a security-center shell. A
+user selects a workspace once; the app starts `monitor` with automatic file and
+OS auditing plus `--security-policy enforce`, starts a loopback workbench on an
+available port, and opens the safety overview. The app includes the Python
+backend and finalizes a monitor it owns when the user exits. Codex itself must
+still be installed and logged in on that machine.
+
+```bash
+cd desktop
+npm install
+npm run make
+```
+
+This creates an Ubuntu/Debian x64 `.deb` and a Linux x64 ZIP under
+`desktop/out/make/`. See [`desktop/README.md`](desktop/README.md) for installation,
+architecture, security boundaries, build commands, and current platform limits.
+
 ## Live Codex behavior: tools, commands, syscalls, and approvals
 
 While `codexscope monitor` is running and a normal Codex TUI is attached,
@@ -91,8 +182,18 @@ empty read-only workspace, disables shell, web, MCP/apps, hooks, and sub-agents,
 and must return JSON conforming to a packaged schema. They consume only the
 redacted tool/syscall/inotify DTO, treat event text as untrusted evidence, and
 add grounded results to `/api/live-security`. A fast local analyzer supplies the
-initial result and is retained only as a timeout/error fallback. The detailed
-token and tool diagnostics remain available at `http://127.0.0.1:8765/live`.
+initial result and is retained only as a timeout/error fallback.
+
+The Token and Lingmou frontends run as isolated modes. To open the detailed
+Token page shown at `/live`, start a separate Token-mode server:
+
+```bash
+codexscope status --web --frontend token --open-browser
+```
+
+Token mode exposes only `/live` and `/api/live-status`; Lingmou mode exposes
+only `/showcase` and `/api/live-security`. Token mode does not start the four
+Lingmou analysis agents.
 
 The analysis backend reuses the installed Codex CLI authentication. Check it
 once with `codex login status`. Optional dashboard controls are:
@@ -179,13 +280,14 @@ codexscope status -v           # optional: activity detail
 codexscope status --json       # raw live_status.json
 codexscope status --web        # behavior dashboard at http://127.0.0.1:8765/showcase
 codexscope status --web --open-browser
+codexscope status --web --frontend token --open-browser  # Token dashboard at /live
 ```
 
 The behavior dashboard polls the restricted `/api/live-security` endpoint twice
 per second. That endpoint combines the bounded `live_status.json` tool feed with
 a bounded tail of `raw/os_audit.jsonl`; it never exposes neighboring trace files
-or a directory listing. The detailed `/live` dashboard continues polling
-`/api/live-status` four times per second. Token trend samples are retained in
+or a directory listing. When started with `--frontend token`, the isolated
+`/live` dashboard polls `/api/live-status` four times per second. Token trend samples are retained in
 `live_status.json` (up to 3,600
 points), so refreshes do not erase the estimate-to-exact history. The dashboard
 shows p50/p90 range, observed-output lower bound, all retained reconciliation
@@ -216,15 +318,19 @@ The same payload is written to `<run-dir>/live_status.json` for other tools.
 Its `inflight_token_estimate` object includes observed input/output, separate
 text/tool-argument output counts, p50/p90 ranges, liveness, and tokenizer
 source. Bounded dashboard histories live in
-`token_trend` and `token_reconciliation.history`; the complete calibration
+`token_trend` and `token_reconciliation.history`; the complete reconciliation
 series is atomically persisted in `token_reconciliation_history.json`, and
 aggregate error/coverage metrics are in `token_reconciliation.summary`. Prompt
 and response text are not copied into these objects.
 
 Install the tokenizer extra for model-aware local counts (`pip install -e
 '.[proxy]'`). Without it, CodexScope stays functional but explicitly reports a
-lower-quality character heuristic. Provider-hidden reasoning remains calibrated
-and estimated until official completed usage arrives.
+lower-quality character heuristic. The hidden/formatting interval cold-starts
+from seven built-in demo residuals and is updated only in the current monitor
+process by tokenizer- or logprob-backed completed calls. It is not yet bucketed
+by provider/model/reasoning/tool mode, is not persisted across runs, and must
+not be interpreted as measured reasoning tokens. Provider-reported completed
+usage remains the reconciliation endpoint.
 
 ### Optional request-boundary token tap
 
@@ -255,14 +361,35 @@ dashboard shows the per-component counts. Raw
 model-output lower bound; shell stdout and other local tool results remain next
 request input, not current model output.
 
-This remains an estimate until the provider reports final usage. Provider
-message framing and hidden reasoning are learned from estimate-to-official
-residuals. Requests containing images, audio, files, `previous_response_id`, a
-conversation reference, or a stored prompt reference are explicitly marked
-partial. Calibration is isolated by observation quality so a partial request
-cannot skew a later complete/tokenized request. The relay connects directly to
-the supplied upstream and currently does not apply `HTTP_PROXY`/`HTTPS_PROXY`;
-leave the option disabled on networks that require such a proxy.
+Visible output and hidden/formatting residuals remain estimates until the
+provider reports final usage. For a Responses request containing images,
+audio, or files, the
+relay also calls the same upstream's
+[`/responses/input_tokens`](https://developers.openai.com/api/docs/guides/token-counting)
+endpoint in
+parallel. A successful count upgrades the live input total to the
+provider-reported preflight value;
+a second count with multimodal blocks removed provides a derived
+`full - text-only` multimodal breakdown. The dashboard labels that breakdown as
+derived because the provider returns a total rather than per-file token counts.
+Before calling the count endpoint, the relay removes generation-only controls
+such as `stream`, `store`, `include`, and `max_output_tokens`, which strict
+providers do not accept there. Input-bearing and unknown fields are retained so
+the relay fails open instead of silently presenting a partial count as exact.
+The original generation request is forwarded unchanged.
+
+If the upstream does not expose the count endpoint, the original generation
+continues unchanged and the dashboard keeps the local text/structure estimate. Remote
+context references are likewise partial unless provider counting succeeds.
+Count requests reuse the original authorization only against the configured
+upstream origin; credentials and request bodies are not persisted. A PDF may be
+sent once for counting and once for generation, so base64 file inputs add
+network traffic. Calibration is isolated by observation quality, and provider
+preflight totals are never residual-calibrated. The relay connects directly to the
+supplied upstream and currently does not apply `HTTP_PROXY`/`HTTPS_PROXY`; leave
+the option disabled on networks that require such a proxy. Non-loopback
+upstreams must use HTTPS; plain HTTP is accepted only for an explicit loopback
+address used by local tests.
 
 Optional historical (not live) daily/monthly totals via
 [ccusage](https://github.com/ccusage/ccusage):
@@ -305,11 +432,34 @@ In terminal 2, start the regular Codex TUI through that gateway:
 codexscope attach
 ```
 
-`attach` reads the active monitor's private registry and replaces itself with a
-command equivalent to:
+`attach` reads the active monitor's private registry, passes the monitor's
+bounded `live_security.json` feed to Lingmou-aware Codex TUI builds, and replaces
+itself with a command equivalent to:
 
 ```bash
-codex --remote unix:///private/path/codexscope.sock -C /path/to/workspace
+env CODEXSCOPE_LINGMOU_SECURITY_PATH=/private/run/live_security.json \
+  codex --remote unix:///private/path/codexscope.sock -C /path/to/workspace
+```
+
+With the Lingmou-aware Codex build, a risky event produces a persistent red
+two-line alert above the composer, a desktop/terminal notification, and a
+transcript block containing the complete bounded problem command or operation,
+its target, risk reasons, and matched policy IDs. Repeated feed heartbeats do
+not duplicate the transcript; a changed lifecycle state or newly attached
+evidence is reported again.
+
+When running from these source checkouts, build that TUI and point the monitor
+at the same binary so both its app-server and attached TUI use the compatible
+Codex revision:
+
+```bash
+cd /path/to/codex
+cargo build -p codex-cli --manifest-path codex-rs/Cargo.toml
+
+cd /path/to/workspace
+codexscope monitor --codex-bin /path/to/codex/codex-rs/target/debug/codex
+# in a second terminal
+codexscope attach
 ```
 
 The socket path is generated automatically, so the displayed path does not need
@@ -370,6 +520,7 @@ observed workspace and must be new or empty. Other useful options are:
 --file-audit MODE            off, fail-open auto detection, or strict inotify
 --file-audit-max-events N    persisted path-event cap (default: 100000)
 --os-audit MODE              off, fail-open auto detection, or strict strace
+--os-audit-profile PROFILE   behavior filtering (default), focused, or full capture
 --os-audit-max-events N      persisted syscall-event cap (default: 200000)
 --capture-surfaced-reasoning retain reasoning exposed by app-server, when available
 --codex-bin PATH             use a particular Codex executable
@@ -478,13 +629,17 @@ is recorded in the collector summary; the CLI currently exposes only the event
 limit.
 
 Each normalized syscall carries the observed PID and TID, with PPID and process
-name when they can be resolved. The selected syscall set covers read-only opens
-and reads, writes, `execve`/`execveat`, fork/clone activity, and socket/network
-operations such as connect, accept, send, and receive. File descriptors, byte
-counts, return values, errno, duration, paths, and decoded endpoint addresses
-are retained when available. The OS-audit journal deliberately does not retain
-read/write buffer contents or network payloads; encrypted traffic is not
-decrypted, and an IP/port does not reveal an HTTPS URL.
+name when they can be resolved. The default `behavior` profile retains process
+lifecycle, workspace or sensitive reads, file mutation, permission change, and
+network endpoint activity. It intentionally drops routine external library
+opens and PATH-search `ENOENT` probes, and collapses repeated activity from the
+same PID and target into bounded time windows. `focused` keeps the former wider
+key-call stream without semantic filtering. `full` additionally includes actual
+reads/writes, receive, fd bookkeeping, and the rest of the configured
+file/network/process sets. Intentional filtering has its own counters and is
+never reported as collection loss. No profile persists read/write buffers, exec
+argv, or network payloads; encrypted traffic is not decrypted, and an IP/port
+does not reveal an HTTPS URL.
 
 This is a process-tree audit, not a machine-wide audit. It starts with the
 managed app-server and follows descendants created after tracing begins. It
@@ -503,6 +658,7 @@ codexscope monitor \
   -C /path/to/workspace \
   --file-audit auto \
   --os-audit auto \
+  --os-audit-profile behavior \
   --os-audit-max-events 200000 \
   --capture-surfaced-reasoning
 ```
@@ -516,6 +672,9 @@ occurred.
 
 See [Linux process-tree OS audit](doc/OS_AUDIT.md) for the raw schema, process
 scope, gap rules, privacy considerations, and troubleshooting steps.
+The live Lingmou workbench exposes the same payload-safe journal through an
+independent, rebuildable syscall console; see
+[Lingmou system call console](doc/LINGMOU_SYSCALL_CONSOLE.md).
 
 ### Privacy and observation boundary
 
@@ -856,6 +1015,38 @@ python3.11 -m pytest -q
 python3.11 -m compileall -q src tests
 codex app-server generate-json-schema --out /tmp/codexscope-schema
 ```
+
+The real OpenAI PDF/image/audio acceptance suite is deliberately excluded from
+the default command because it uses an external API and can incur cost. Run it
+only with an API key and an explicit opt-in:
+
+```bash
+CODEXSCOPE_RUN_OPENAI_E2E=1 \
+  OPENAI_API_KEY="$OPENAI_API_KEY" \
+  python3.11 -m pytest -q tests/test_openai_multimodal_e2e.py
+```
+
+It writes status/token-only evidence to
+`artifacts/openai_multimodal_e2e.json` and never writes credentials, request
+bodies, or model output. A schema/model/modality rejection is recorded as a
+negative compatibility result; authentication, authorization, quota/rate-limit,
+transport, and 5xx failures fail the acceptance run. See
+[`evidence/openai_multimodal/README.md`](evidence/openai_multimodal/README.md)
+for the acceptance matrix and interpretation rules.
+
+An image-only acceptance can instead reuse an existing ChatGPT-logged-in Codex
+CLI without opening its credential store or exporting a token:
+
+```bash
+.venv/bin/python scripts/run_codex_image_tap_e2e.py \
+  --image doc/assets/os_audit_flow_ppt.png
+```
+
+That helper permits only the official ChatGPT Codex upstream, runs an ephemeral
+read-only `codex exec --image` session, and persists the same content-free
+numeric/status evidence. The local relay necessarily receives and forwards the
+Authorization header in memory; neither the helper nor the relay writes it to
+disk or exposes it to the user.
 
 Tests include a fake app-server and TUI. They cover the transparent Unix-socket
 gateway, multi-turn reconnects, approval round trips, the single-monitor lock,

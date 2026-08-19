@@ -66,13 +66,17 @@ def _event_haystack(event: Mapping[str, Any]) -> str:
     technical = technical if isinstance(technical, Mapping) else {}
     reasons = risk.get("reasons")
     reasons = reasons if isinstance(reasons, list) else []
+    matched_rules = technical.get("matched_rules")
+    matched_rules = matched_rules if isinstance(matched_rules, list) else []
     values = [
         event.get("kind"),
         event.get("action"),
         event.get("detail"),
         event.get("target"),
         technical.get("syscall"),
+        technical.get("policy_id"),
         technical.get("blocking_rule"),
+        *matched_rules,
         *reasons,
     ]
     return " ".join(str(value) for value in values if value is not None).casefold()

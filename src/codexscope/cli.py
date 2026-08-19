@@ -153,6 +153,15 @@ def _parser() -> argparse.ArgumentParser:
         help="maximum OS-audit JSONL events (default: 200000)",
     )
     monitor.add_argument(
+        "--os-audit-profile",
+        choices=("behavior", "focused", "full"),
+        default="behavior",
+        help=(
+            "syscall capture profile: behavior-relevant process/file/network "
+            "evidence (default), focused key calls, or broader full capture"
+        ),
+    )
+    monitor.add_argument(
         "--security-policy",
         choices=("observe", "enforce"),
         default="observe",
@@ -175,7 +184,9 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "opt in to a loopback Responses relay and model-aware full-request "
-            "input estimate; URL is the original provider base, for example "
+            "input estimate; PDF/image/audio requests also use provider token "
+            "preflight when available; URL is the original provider base, "
+            "and non-loopback upstreams must use HTTPS; for example "
             "https://chatgpt.com/backend-api/codex or https://api.openai.com/v1"
         ),
     )
@@ -192,6 +203,11 @@ def _parser() -> argparse.ArgumentParser:
         "codex_args",
         nargs=argparse.REMAINDER,
         help="arguments for Codex; use `--` before Codex options",
+    )
+    sub.add_parser(
+        "workbench",
+        help="open the interactive Lingmou web client for the active monitor",
+        add_help=False,
     )
     run.add_argument(
         "--no-schema",
@@ -330,6 +346,12 @@ def _parser() -> argparse.ArgumentParser:
         "--open-browser",
         action="store_true",
         help="open the dashboard in the default browser (implies --web)",
+    )
+    status.add_argument(
+        "--frontend",
+        choices=("token", "lingmou"),
+        default="lingmou",
+        help="serve only the token or Lingmou frontend (default: lingmou)",
     )
     status.add_argument(
         "--analysis-backend",
@@ -619,6 +641,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from .status_cmd import main as status_main
 
         return status_main(raw[1:])
+    if raw and raw[0] == "workbench":
+        from .workbench_cmd import main as workbench_main
+
+        return workbench_main(raw[1:])
     if raw and raw[0] in {"usage-history", "usage"}:
         # `usage` remains as a friendly alias pointing at historical ccusage;
         # live session stats are `codexscope status`.
@@ -680,18 +706,31 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.command == "attach":
-        from .monitor import attach_command, read_active_monitor
+        from .monitor import (
+            LINGMOU_SECURITY_PATH_ENV,
+            attach_command,
+            attach_environment,
+            read_active_monitor,
+        )
 
         try:
-            command = attach_command(read_active_monitor(), args.codex_args)
+            registry = read_active_monitor()
+            command = attach_command(registry, args.codex_args)
+            environment = attach_environment(registry)
         except BaseException as exc:
             print(f"Cannot attach to CodexScope monitor: {exc}", file=sys.stderr)
             return 1
         if args.print_command:
-            print(shlex.join(command))
+            security_path = registry.get("lingmou_security_path")
+            display_command = (
+                ["env", f"{LINGMOU_SECURITY_PATH_ENV}={security_path}", *command]
+                if isinstance(security_path, str) and security_path
+                else command
+            )
+            print(shlex.join(display_command))
             return 0
         try:
-            os.execvp(command[0], command)
+            os.execvpe(command[0], command, environment)
         except OSError as exc:
             print(f"Cannot launch Codex TUI: {exc}", file=sys.stderr)
             return 1
@@ -723,6 +762,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     file_audit_max_events=args.file_audit_max_events,
                     os_audit=args.os_audit,
                     os_audit_max_events=args.os_audit_max_events,
+                    os_audit_profile=args.os_audit_profile,
                     security_policy=args.security_policy,
                     capture_surfaced_reasoning=args.capture_surfaced_reasoning,
                     request_token_tap_upstream=args.request_token_tap_upstream,

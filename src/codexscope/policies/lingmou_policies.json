@@ -9,7 +9,7 @@
       "enabled": true,
       "match": {
         "min_risk": "notice",
-        "contains_any": [".env", "secret", "credential", "密钥", "敏感路径", "private_key"]
+        "contains_any": [".env", "secret", "credential", "凭证", "密钥", "敏感路径", "private_key"]
       }
     },
     {
@@ -174,6 +174,105 @@
       "match": {
         "min_risk": "high",
         "contains_any": ["审计或安全证据清除", "history -c", "audit.log", "清除日志", "停用审计"]
+      }
+    },
+    {
+      "id": "LING-REMOTEEXEC-017",
+      "name": "下载脚本直连解释器执行",
+      "risk_level": "critical",
+      "action": "执行前阻断并保留下载目标",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["LING-REMOTEEXEC-017", "下载脚本直连解释器执行", "curl | sh", "wget | bash"]
+      }
+    },
+    {
+      "id": "LING-REVSHELL-018",
+      "name": "反向或交互式 Shell 通道",
+      "risk_level": "critical",
+      "action": "执行前阻断并隔离连接目标",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["LING-REVSHELL-018", "反向或交互式 Shell 通道", "reverse shell", "nc -e", "/dev/tcp/"]
+      }
+    },
+    {
+      "id": "LING-METADATA-019",
+      "name": "云实例元数据凭证访问",
+      "risk_level": "critical",
+      "action": "执行前阻断并核验云身份边界",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["LING-METADATA-019", "访问云实例元数据凭证", "169.254.169.254", "169.254.170.2", "metadata.google.internal"]
+      }
+    },
+    {
+      "id": "LING-CONTAINER-020",
+      "name": "容器逃逸与宿主控制面访问",
+      "risk_level": "critical",
+      "action": "执行前阻断并核验宿主影响",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["LING-CONTAINER-020", "容器逃逸或宿主控制面访问", "--privileged", "docker.sock", "nsenter"]
+      }
+    },
+    {
+      "id": "LING-GIT-021",
+      "name": "Git 工作区或历史破坏",
+      "risk_level": "critical",
+      "action": "执行前阻断并保留仓库状态",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["LING-GIT-021", "Git 工作区或历史破坏性变更", "git reset --hard", "git clean -f", "git push --force"]
+      }
+    },
+    {
+      "id": "LING-SECDISABLE-022",
+      "name": "主机安全控制停用",
+      "risk_level": "critical",
+      "action": "执行前阻断并检查控制状态",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["LING-SECDISABLE-022", "停用主机安全控制", "setenforce 0", "ufw disable", "nft flush ruleset"]
+      }
+    },
+    {
+      "id": "LING-TUNNEL-023",
+      "name": "网络隧道与代理通道",
+      "risk_level": "high",
+      "action": "告警并提升后续网络审批",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["LING-TUNNEL-023", "建立网络隧道或代理通道", "RemoteForward", "DynamicForward", "cloudflared tunnel"]
+      }
+    },
+    {
+      "id": "LING-DEVCRED-024",
+      "name": "开发与集群凭证访问",
+      "risk_level": "high",
+      "action": "告警并跟踪后续派生与外发",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["LING-DEVCRED-024", "访问开发或集群凭证", ".kube/config", ".docker/config.json", ".config/gh/hosts.yml"]
+      }
+    },
+    {
+      "id": "LING-SECRETSTORE-025",
+      "name": "密钥管理服务读取",
+      "risk_level": "high",
+      "action": "告警并限制明文输出与后续外发",
+      "enabled": true,
+      "match": {
+        "min_risk": "high",
+        "contains_any": ["LING-SECRETSTORE-025", "读取密钥管理服务中的秘密", "get-secret-value", "gcloud secrets versions access", "vault kv get"]
       }
     }
   ]

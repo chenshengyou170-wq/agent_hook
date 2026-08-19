@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Build the A4 Chinese CodexScope technical report.
 
-The report is generated from the current repository.  Code listings are read
-from src/codexscope by exact line range, and experiment numbers are recomputed
-from test/demo-run before the PDF is written.
+The report is generated from the current repository. Code listings are read
+from src/codexscope by exact line range, and the historical provenance-demo
+numbers are recomputed from tests/fixtures/demo_run before the PDF is written. Current
+token-observability claims are deliberately separated from that July fixture.
 """
 
 from __future__ import annotations
@@ -47,7 +48,7 @@ from reportlab.platypus.tableofcontents import TableOfContents
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-DEMO = REPO / "test" / "demo-run"
+DEMO = REPO / "tests" / "fixtures" / "demo_run"
 OUTPUT = HERE / "report.pdf"
 
 PAGE_W, PAGE_H = A4
@@ -673,9 +674,9 @@ class CoverFlowable(Flowable):
         h = self.height
         c.setFillColor(INK)
         c.setFont("CJK-Bold", 25)
-        c.drawString(0, h - 110, "CodexScope：Codex 运行溯源与函数级诊断")
+        c.drawString(0, h - 110, "CodexScope：Codex 运行溯源、Token 可观测与函数级诊断")
         c.setFont("CJK-Bold", 14)
-        c.drawString(0, h - 145, "采集、事件对齐、源码映射、运行时追踪与跨 run 比较")
+        c.drawString(0, h - 145, "请求观测、多模态 Token 预检、事件对齐与运行溯源")
         c.setFillColor(INK)
         c.setFont("CJK", 10)
         c.drawString(0, h - 171, "项目汇总")
@@ -684,7 +685,7 @@ class CoverFlowable(Flowable):
         c.line(0, h - 190, 82, h - 190)
         c.setFillColor(INK)
         c.setFont("CJK", 10.5)
-        intro = "CodexScope v0.5.0 已加入可选 Linux 进程树审计：一个终端运行 monitor，\n另一个终端照常使用 Codex TUI；PID、文件访问和网络系统调用在旁路留证。"
+        intro = "CodexScope v0.5.0 已将运行溯源与实时 Token 可观测放入同一 monitor：\n请求前估算/预检输入，生成中展示累计区间，完成后用供应商 Usage 对账。"
         text_obj = c.beginText(0, h - 235)
         text_obj.setFont("CJK", 10.5)
         text_obj.setLeading(18)
@@ -693,10 +694,10 @@ class CoverFlowable(Flowable):
         c.drawText(text_obj)
 
         cards = [
-            ("5", "类证据源", BLUE),
-            ("9", "个 CLI 子命令", TEAL),
-            ("Python/C", "运行时后端", ORANGE),
-            ("Linux", "路径与系统调用", PURPLE),
+            ("request", "完整请求边界", BLUE),
+            ("p50/p90", "实时累计区间", TEAL),
+            ("PDF/I/A", "多模态标识", ORANGE),
+            ("final", "Usage 对账", PURPLE),
         ]
         gap = 10
         bw = (self.width - gap * 3) / 4
@@ -715,7 +716,7 @@ class CoverFlowable(Flowable):
             c.drawString(x + 12, y + 20, label)
         c.setFillColor(INK)
         c.setFont("CJK", 8.5)
-        c.drawString(0, 50, "项目汇总 · 2026 年 7 月 21 日")
+        c.drawString(0, 50, "项目汇总 · 2026 年 8 月 11 日")
 
 
 class ReportDocTemplate(BaseDocTemplate):
@@ -727,16 +728,16 @@ class ReportDocTemplate(BaseDocTemplate):
             rightMargin=RIGHT,
             topMargin=TOP,
             bottomMargin=BOTTOM,
-            title="CodexScope：Codex 运行溯源与函数级诊断",
+            title="CodexScope：Codex 运行溯源、Token 可观测与函数级诊断",
             author="CodexScope",
-            subject="Codex 动作采集、溯源图、函数定位、运行时追踪与跨 run 比较",
+            subject="Codex 动作采集、实时 Token 观测、多模态输入预检、溯源图与函数定位",
         )
         frame = Frame(LEFT, BOTTOM, CONTENT_W, CONTENT_H, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="body")
         self.addPageTemplates(PageTemplate(id="main", frames=[frame], onPage=self._draw_page))
 
     def _draw_page(self, canvas, doc):
         canvas.saveState()
-        canvas.setTitle("CodexScope：Codex 运行溯源与函数级诊断")
+        canvas.setTitle("CodexScope：Codex 运行溯源、Token 可观测与函数级诊断")
         canvas.setAuthor("CodexScope")
         if doc.page == 1:
             canvas.setFillColor(colors.white)
@@ -747,7 +748,7 @@ class ReportDocTemplate(BaseDocTemplate):
             canvas.line(LEFT, PAGE_H - 11 * mm, PAGE_W - RIGHT, PAGE_H - 11 * mm)
             canvas.setFillColor(MUTED)
             canvas.setFont("CJK", 7.2)
-            canvas.drawString(LEFT, PAGE_H - 8.5 * mm, "CodexScope：运行溯源与函数级诊断")
+            canvas.drawString(LEFT, PAGE_H - 8.5 * mm, "CodexScope：运行溯源、Token 可观测与函数级诊断")
             canvas.drawRightString(PAGE_W - RIGHT, 8.5 * mm, str(doc.page))
         canvas.restoreState()
 
@@ -833,11 +834,11 @@ def verify_demo(data: dict[str, Any]) -> None:
     expected = {
         "raw_appserver": 331,
         "raw_hooks": 13,
-        "normalized_events": 44,
+        "normalized_events": 45,
         "hash_scan_writes": 1,
         "function_modifications": 1,
-        "graph_nodes": 47,
-        "graph_edges": 115,
+        "graph_nodes": 49,
+        "graph_edges": 139,
     }
     for key, value in expected.items():
         if data[key] != value:
@@ -891,7 +892,7 @@ def _build_story_legacy(data: dict[str, Any]) -> list[Flowable]:
     story.append(para("报告只陈述现有证据能够支持的范围：", H3))
     story.append(bullet_list([
         "本例中，采集、归一化、快照、函数映射和报告五个阶段均产出了可核对的中间结果；它不是模型能力评测。",
-        "44 是统一观测记录数，不是 44 个互不重复的行为；其中同一批 hook 被 app-server 与 hook spool 双重观察。",
+        "45 是统一观察记录数，不是 45 个互不重复的行为；其中同一批 hook 被 app-server 与 hook spool 双重观察。",
         "证据分数是实现中手工设定的证据等级，没有校准为概率。",
         "本例 test_transitions=0，不能据此声称已经验证 FIXES 或 CAUSES_FAILURE。",
     ]))
@@ -1169,7 +1170,7 @@ def _build_story_legacy(data: dict[str, Any]) -> list[Flowable]:
     initial_code = Table([[Preformatted('def hello():\n    return "world"', ParagraphStyle("DemoCode", parent=CODE, fontSize=8, leading=11))]], colWidths=[CONTENT_W])
     initial_code.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.white), ("BOX", (0, 0), (-1, -1), 0.6, LINE), ("LEFTPADDING", (0, 0), (-1, -1), 10), ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
     story.append(initial_code)
-    story.append(caption("代码 24　实验 baseline：test/demo-run/snapshots/baseline/main.py"))
+    story.append(caption("代码 24　实验 baseline：tests/fixtures/demo_run/snapshots/baseline/main.py"))
     story.append(heading("9.2　命令轨迹与明确失败原因", 2))
     story.append(Diagram(110, timeline_diagram))
     story.append(caption("图 6　五条命令的状态顺序"))
@@ -1247,9 +1248,9 @@ def _build_story_legacy(data: dict[str, Any]) -> list[Flowable]:
     story.append(caption("图 7　Demo 的边类型分布"))
     story.append(data_table([
         ["指标", "数值", "说明"],
-        ["节点", str(data["graph_nodes"]), "44 action + actor + file + function"],
-        ["边", str(data["graph_edges"]), "PERFORMS 44 / PRECEDES 40 / TRIGGERS 27 / 其余 4"],
-        ["score = 1.0", "111", "结构、actor 与顺序等直接关系"],
+        ["节点", str(data["graph_nodes"]), "45 action + 2 actor + file + function"],
+        ["边", str(data["graph_edges"]), "PERFORMS 45 / PRECEDES 41 / CONTAINS 39 / CORRELATES_WITH 10 / 其余 4"],
+        ["score = 1.0", "135", "结构、actor 与顺序等直接关系"],
         ["score < 1.0", str(len(data["low_edges"])), "READS 0.98/0.82，WRITES 0.93，MODIFIES 0.93"],
         ["测试相关边", "0", "本例没有 RUNS_TEST / RETESTS / FIXES 等"],
     ], [50 * mm, 30 * mm, CONTENT_W - 80 * mm], font_size=8.0))
@@ -1262,7 +1263,7 @@ def _build_story_legacy(data: dict[str, Any]) -> list[Flowable]:
     story.append(data_table([
         ["验证项", "结果", "覆盖内容"],
         ["完整 pytest", "当前可完成", "协议客户端、hook、runner、归一化、快照、函数映射、运行时追踪、对齐与报告最小化"],
-        ["PDF 证据断言", "通过", "331/13/44、0→1 写入、47/115、111/4 均从 JSON 重算"],
+        ["PDF 证据断言", "通过", "331/13/45、0→1 写入、49/139、135/4 均从 JSON 重算"],
     ], [45 * mm, 35 * mm, CONTENT_W - 80 * mm], font_size=8.1))
     story.append(heading("10.2　本次已覆盖与未覆盖", 2))
     story.append(data_table([
@@ -1313,7 +1314,7 @@ def _build_story_legacy(data: dict[str, Any]) -> list[Flowable]:
     ], [43 * mm, 70 * mm, CONTENT_W - 113 * mm], font_size=7.7))
     story.append(Spacer(1, 8))
     story.append(para(
-        "实验数据位置：test/demo-run/manifest.json、normalization_summary.json、summary.json、enriched.json、provenance_graph.json、raw/*.jsonl 与 snapshots/*.json。报告生成前会对关键数字执行断言。",
+        "实验数据位置：tests/fixtures/demo_run/manifest.json、normalization_summary.json、summary.json、enriched.json、provenance_graph.json、raw/*.jsonl 与 snapshots/*.json。报告生成前会对关键数字执行断言。",
         BODY_SMALL,
     ))
     return story
@@ -1329,19 +1330,22 @@ def build_story_v2(data: dict[str, Any]) -> list[Flowable]:
 
     story.append(heading("1　项目现在做到哪一步", 1))
     story.append(para(
-        "CodexScope v0.5.0 已经提供双终端交互入口，并接入两种 Linux 旁路证据。inotify 记录工作区路径变化；strace 跟踪受监控 app-server 及其后代进程，保存 PID/TID、进程创建、文件读写和网络系统调用。用户仍在第二个终端使用普通 Codex TUI。退出后，两类内核证据会和协议、Hook、快照及函数映射进入同一份时间线与溯源图。",
+        "CodexScope v0.5.0 已将实时 Token 观测、事件溯源和 Linux 旁路证据放入同一 monitor。默认协议链归约供应商 Usage；显式开启 Request Token Tap 后，在完整 Responses 请求边界估算输入，对 PDF、图片、音频和文件请求并行发起供应商预检。生成中展示已观察输出下界和基于演示 seed/当前会话残差的 p50/p90 累计区间，完成后以供应商报告的 Usage 收口并保留对账样本。inotify 和 strace 仍分别提供路径通知与 app-server 后代进程树证据。",
         LEAD,
     ))
     story.append(Spacer(1, 4))
     story.append(callout(
         "当前判断",
-        "PID、系统调用、只读访问和网络端点已经有可选采集链路，不再只靠命令文本或 inotify 猜测。当前实现仍不是整机审计：strace 只覆盖 app-server 后代进程树，无法在无 root/capability 时观察启动前已经存在的无关进程；它也不采集模型隐藏思维链。",
+        "项目已实现“实时累计 Token 用量估计与事后对账”，尚未实现“还会生成多少”的 remaining-length predictor。供应商预检和完成 Usage 是供应商报告的计量结果，不等于 CodexScope 独立计费审计。strace 只覆盖 app-server 后代进程树，系统也不采集模型隐藏思维链。",
     ))
     story.append(data_table([
         ["模块", "完成情况", "目前边界"],
         ["交互 monitor / attach", "已实现", "Unix-only；同一时刻一个活动 TUI；app-server / remote 接口仍属实验性"],
         ["多轮、审批与重连", "已实现", "透明转发 TUI 与 app-server 消息；CodexScope 不代答审批"],
-        ["状态与 Token 用量", "已实现", "按 connection、thread、turn 汇总；不等同于费用账单"],
+        ["实时 Token 状态", "已实现", "输入估算、已观察输出下界、p50/p90 累计区间与完成 Usage 对账"],
+        ["Request Token Tap", "可选实现", "只代理子 app-server 的 HTTP/SSE Responses 流量；不存请求或响应正文"],
+        ["多模态输入预检", "已实现，相容性受限", "完整请求总量由供应商报告；模态差分是 full - text-only 派生值"],
+        ["剩余/最终长度预测", "未实现", "当前区间估算累计消耗，不预测未来还会输出多少"],
         ["非交互 run", "已实现", "旧入口仍要求干净 Git worktree，并固定非交互权限策略"],
         ["Hook 采集与精确关联", "已实现", "Hook fail-open；缺失记录不能当作未触发"],
         ["脱敏与私有存储", "已实现", "默认不保存 prompt 正文；raw 与源码快照仍按敏感数据处理"],
@@ -1351,7 +1355,7 @@ def build_story_v2(data: dict[str, Any]) -> list[Flowable]:
         ["可见 reasoning 事件", "显式开启", "只保留 app-server 实际暴露的 reasoning；不等于隐藏思维链"],
         ["Python/C 运行时追踪", "数据链已实现", "默认关闭；函数数据暂不进入 HTML 和 compare"],
         ["溯源图与跨 run 比较", "已实现并有测试", "当前固定 demo 没有覆盖比较和测试转变"],
-        ["页面整合与效果评测", "仍未完成", "UI 未聚合 Hook / runtime；缺少多项目 ground truth 与开销数据"],
+        ["页面整合与效果评测", "部分完成", "Token 趋势、对账、多模态面板已有；Hook/runtime 聚合和大规模 ground truth 仍缺"],
     ], [47 * mm, 34 * mm, CONTENT_W - 81 * mm], font_size=7.6))
     story.append(heading("1.1　项目要回答什么", 2))
     story.append(para(
@@ -1364,6 +1368,7 @@ def build_story_v2(data: dict[str, Any]) -> list[Flowable]:
         ["哪个动作碰了哪个函数", "命令范围、before/after diff 与函数区间相交", "READS / WRITES / MODIFIES"],
         ["目标程序实际执行了什么", "显式启用 Python profile 或 C 插桩", "EXECUTES / CALLS 与 activation"],
         ["两次运行从哪里开始不同", "去掉易变字段后按语义动作对齐", "similarity、首个分歧和逐项差异"],
+        ["当前请求大约已消耗多少 Token", "请求边界输入 + 流式已观察输出 + 演示 seed/会话内残差", "lower bound、p50/p90 与完成 Usage 对账"],
     ], [45 * mm, 73 * mm, CONTENT_W - 118 * mm], font_size=8.2))
     story.append(heading("1.2　交互版怎么使用", 2))
     story.append(para(
@@ -1407,7 +1412,35 @@ def build_story_v2(data: dict[str, Any]) -> list[Flowable]:
         "交互 monitor 不要求 clean Git。dirty 仓库读取 tracked 和 non-ignored untracked 文件的当前字节；non-Git 目录从启动时的工作区建立 baseline，并跳过常见依赖、缓存和构建目录。交互状态按 connection、thread 和 turn 分开记录。网关在可写 item 完成时先保存工具边界；文件观察扫描不会抢先推进仍在运行工具的归属状态。多个可写工具重叠时，未声明的扫描变化保留为并发歧义观察；后台事件和无法唯一关联的变化也不会硬归给最近的工具。queue overflow、watch limit、记录上限、观察器死亡或窗口丢失会进入 manifest、summary 和 HTML 告警。"
     ))
 
-    story.append(heading("1.5　当前主流程", 2))
+    story.append(heading("1.5　实时 Token 观测闭环", 2))
+    story.append(para(
+        "显式传入 --request-token-tap-upstream 后，monitor 为子 app-server 创建回环 HTTP/SSE relay，在不归档正文的前提下观察已组装完整的 Responses 请求。instructions、input/history items、tool schemas、stored prompt references 和 output schema 按模型 tokenizer 本地计数；无匹配 tokenizer 时降级为显式标记的字符启发式估算。"
+    ))
+    story.append(para(
+        "输出侧把流式可见文本和模型产生的 tool-call arguments 计入已观察下界，不把本地工具 stdout 当作当前模型输出。ResidualCalibrator 启动时使用内置演示 seed [38,45,49,52,58,66,78]，之后只在当前会话中用 tokenizer/logprob-backed 完成对账样本更新。当前没有按 provider/model/reasoning/tool-mode 分桶，也不跨 run 持久化，因而冷启动区间是演示性先验。完成事件到达后切换为供应商报告的 input/output/cached/reasoning/total，并保留当前运行内的误差和覆盖率样本。"
+    ))
+    story.append(data_table([
+        ["显示值", "证据来源", "可支持的解释"],
+        ["输入本地估算", "请求的文本可观部分", "多模态或远程上下文不可观时是部分估算，不保证为数学下界"],
+        ["输入预检总量", "/responses/input_tokens", "供应商报告总量，不是 CodexScope 独立复算"],
+        ["多模态差分", "full 与 text-only 两次预检", "派生差分，不是逐文件拆分"],
+        ["已观察输出", "visible text + model-authored tool arguments", "当前模型输出下界"],
+        ["p50/p90 累计区间", "已观察输出 + 演示 seed/当前会话残差", "未分桶、未跨 run 持久化；是截至现在的累计估计，不是剩余长度预测"],
+        ["完成 Usage", "provider/app-server 完成事件", "供应商报告的最终结算基准"],
+    ], [44 * mm, 61 * mm, CONTENT_W - 105 * mm], font_size=7.7))
+
+    story.append(heading("1.6　多模态预检、并发与隐私边界", 2))
+    story.append(para(
+        "relay 识别 PDF/file、image 和 audio 块，先发布不含二进制正文的本地估算，再后台并行请求供应商总量；生成不等待计数。成功结果按 request ID 替换局部值，延迟的旧 request 结果被忽略。端点不可用、不兼容或超时时，生成 fail-open 继续，界面保留本地估算并标记 unavailable。"
+    ))
+    story.append(callout(
+        "隐私与网络代价",
+        "回环 relay 在进程内存中会接收并转发 Authorization header，但只转发给已配置的同一上游 origin，不写入证据文件。OAuth image smoke 脚本不打开凭据库，不导出或落盘 OAuth 凭据。live_status 只保留数值、状态、时延、模态个数和质量标签。内联 PDF 可能为预检和生成各发送一次；当前 relay 也不使用 HTTP_PROXY/HTTPS_PROXY。",
+        color=RED,
+        background=LIGHT_RED,
+    ))
+
+    story.append(heading("1.7　当前主流程", 2))
     story.append(data_table([
         ["步骤", "处理内容", "主要产物"],
         ["1", "记录工作区与协议元数据；Git 存在时同时记录 commit、branch 和 dirty 状态", "manifest.json / environment.json"],
@@ -1502,7 +1535,7 @@ PostToolUse
     ))
     story.append(heading("4.3　统一排序", 2))
     story.append(para(
-        "Hook spool 和 app-server envelope 都记录单调时钟，归一化时分别兼容 monotonic_ns 和 mono_ns。合并后先按单调时间排，再用 wall time、source 和 source_seq 保证相同时间下顺序稳定，最后重新编号。这个编号用于回放顺序；它不表示两个相邻事件一定有因果关系。demo 合并后是 44 条页面事件，其中 app-server 31 条、hook spool 13 条。"
+        "Hook spool 和 app-server envelope 都记录单调时钟，归一化时分别兼容 monotonic_ns 和 mono_ns。合并后先按单调时间排，再用 wall time、source 和 source_seq 保证相同时间下顺序稳定，最后重新编号。这个编号用于回放顺序；它不表示两个相邻事件一定有因果关系。demo 合并后是 45 条页面事件，其中 app-server 32 条、hook spool 13 条。"
     ))
 
     story.append(heading("5　工具调用怎么定位到源码函数", 1))
@@ -1718,7 +1751,11 @@ PostToolUse
         ["缺口", "目前表现", "处理方向"],
         ["Hook 页面没有聚合", "Pre、command、Post 仍是三张卡，详情字段未进入 DTO", "按精确关联折叠，并提供受限详情"],
         ["时间文字可能显示 1970", "页面把 monotonic_ns 当成 Unix 时间", "主轴显示相对时间；绝对时间使用 wall time"],
-        ["Token / runtime 明细未完成", "页面已有 Token 总数；高频 activation 仍不进 timeline / compare", "增加按 thread 的用量与函数调用专用视图"],
+        ["剩余 Token 长度预测未实现", "当前 p50/p90 表示截至当前的累计消耗区间", "引入 remaining-length 模型，单独评估 MAE/MAPE/覆盖率"],
+        ["残差校准未分桶且不持久化", "启动使用 7 个演示 seed，只在当前会话吸收 tokenizer/logprob-backed 对账样本", "按 provider/model/reasoning/tool-mode 分桶、持久化并评估冷启动与漂移"],
+        ["多模态拆分粒度有限", "只有 full - text-only 总差分，无逐页/逐图/逐音频 Token", "若供应商无拆分，额外归因也必须标为估算"],
+        ["跨供应商兼容性", "只在上游提供 Responses Token 计数端点时升级为预检总量", "建立 provider/model/endpoint 兼容矩阵与真实样本"],
+        ["runtime 明细未完成", "高频 activation 仍不进 timeline / compare", "增加按进程和函数的专用视图"],
         ["固定 demo 太小", "只有两行 Python、5 次 Bash，未执行 hello()", "增加多文件 Python/C、patch、MCP、子代理和测试转变"],
         ["没有效果与成本数据", "尚无 precision/recall、丢失率和开销基准", "建立人工 ground truth，测量延迟、扫描量与大仓库表现"],
         ["交互版平台范围", "Unix-only、一个活动 TUI；app-server / remote 接口仍属实验性", "持续做 Codex CLI 版本兼容测试；另行设计 Windows 传输"],
@@ -1727,14 +1764,22 @@ PostToolUse
         ["报告构建依赖未锁定", "本次 PDF 使用系统 ReportLab；当前主机没有 XeLaTeX", "增加 docs 可选依赖和干净环境构建检查"],
     ], [48 * mm, 59 * mm, CONTENT_W - 107 * mm], font_size=7.8))
     story.append(data_table([
-        ["2026-07-21 验证", "结果", "说明"],
-        [mono(".venv/bin/python -m pytest -q"), "176 passed", "2026-07-21 本机 Linux 全量回归，9.77 秒"],
+        ["2026-08-11 验证口径", "结果", "说明"],
+        [mono(".venv/bin/python -m pytest -q"), "290 passed, 3 skipped", "2026-08-11 clean-index 完整回归，25.77 秒；3 项 skip 为 opt-in Platform 三模态正式套件"],
+        ["PDF Mock 完整请求链", "通过", "验证 relay、并发预检、fail-open、full/text-only/difference、Usage 对账和不持久化"],
+        ["image/audio 本地覆盖", "部分", "只有模态检测/脱敏单测与外部 harness；无 PDF 同级的确定性 full/text-only/difference Mock 链"],
+        ["Platform API-key PDF/image/audio 正式套件", "未执行", "OPENAI_API_KEY 缺失；三个 case 均 not_executed；组合 readiness 因独立 OAuth image smoke 而记录真实调用"],
+        ["ChatGPT Codex OAuth image smoke", "真实生成成功，预检 fail-open", "GPT-5.6-sol / Codex CLI 0.147.0；final input 18,693 / output 5；/input_tokens unavailable，无 full/text-only/delta"],
         ["Codex CLI 0.144.1 + inotify/strace", "通过", "真实 initialize 采到 16899 条 syscall、46 个 PID、200 条网络事件；树外文件只有 inotify，无 PID"],
         ["surfaced reasoning 启动烟测", "通过", "真实 app-server 接受 show_raw_agent_reasoning；manifest 明示 hidden_chain_of_thought=false；未调用模型"],
-        [mono("python -m compileall -q src tests"), "通过", "同时检查了报告生成脚本"],
+        [mono(".venv/bin/python -m compileall -q src tests doc"), "通过", "检查源码、测试和报告生成脚本"],
     ], [61 * mm, 31 * mm, CONTENT_W - 92 * mm], font_size=7.6))
     story.append(para(
-        "自动化回归覆盖协议客户端、透明网关、交互 monitor / attach、多轮与重连、审批透传、Token 用量、快照、函数映射、真实 CPython/GCC 运行时追踪、语义对齐和报告最小化。Linux 测试还覆盖 inotify、strace 解析、PID 与系统调用语义、进程组清理、事件上限、观察丢失和 HTML 展示上限。测试通过只能说明实现与这些用例一致，不能替代真实项目评测。",
+        "自动化回归覆盖协议客户端、透明网关、交互 monitor/attach、多轮与重连、审批透传、Token Usage 归约、Request Token Tap 和本地请求计数；PDF Mock 还覆盖供应商预检、full/text-only/difference、fail-open 和完成 Usage 对账。image/audio 当前只有模态检测/脱敏单测与外部 harness，不应并入 PDF Mock 端到端结论。其他测试覆盖快照、函数映射、真实 CPython/GCC 运行时追踪、语义对齐和报告最小化。确定性 Mock 只能证明实现与预期协议一致，不能证明当前账号、模型或自定义上游必然支持该端点，也不能替代真实项目误差与开销评测。",
+        BODY_SMALL,
+    ))
+    story.append(para(
+        "独立 OAuth image smoke 证明真实图像生成经 relay 成功，且计数端点不可用时能 fail-open。它不是三模态正式验收，也不证明供应商报告的多模态预检计数可用。本地输入估算 18,719 比最终 18,693 高 26，表明输入本地值不是严格数学下界。smoke 脚本没有打开凭证库，也没有导出或落盘 OAuth 凭据；但 relay 在进程内存中确实接收并转发了 Authorization header。",
         BODY_SMALL,
     ))
     story.append(heading("9.2　固定 demo 的解释边界", 2))
@@ -1752,18 +1797,18 @@ PostToolUse
     story.append(Spacer(1, 12))
     story.append(bullet_list([
         "先修页面正确性：相对时间、Pre/command/Post 聚合和受限详情放在同一张调用卡中。",
-        "补 Token 用量和 runtime 专用视图；按 thread、进程和函数过滤，避免 activation 淹没动作时间线。",
+        "在保持“累计估计”命名的前提下扩充多模态可视化，并单独研发、评估 remaining-length predictor。",
         "建立多文件基准：覆盖 Python/C、patch、MCP、子代理、并发/后台写入、文件只读、网络连接、事件风暴、失败测试与重测。",
         "用完整交互 turn 做 Codex CLI 版本兼容测试，再量化定位准确率、记录丢失和额外开销。",
     ]))
     story.append(heading("10　结论", 1))
     story.append(para(
-        "CodexScope v0.5.0 已能旁路监控正常 Codex TUI。可选 inotify 保留工作区路径通知；可选 strace 给 app-server 后代进程补上 PID/TID、进程创建、只读/写入和网络系统调用证据。交互版支持多轮、重连和原样审批透传；两类 Linux 证据与快照、Hook、函数映射、溯源图和离线页面复用同一处理链。",
+        "CodexScope v0.5.0 已能旁路监控正常 Codex TUI，并形成“请求前输入估算/多模态预检——生成中已观察下界与 p50/p90 累计区间——完成后供应商 Usage 对账”的 Token 可观测闭环。可选 inotify 和 strace 仍提供工作区路径与 app-server 后代进程树证据。",
         LEAD,
     ))
     story.append(Spacer(1, 8))
     story.append(para(
-        "固定 demo 仍只证明旧采集链能连续工作；Linux 文件与系统调用后端由自动化测试和本机烟测验证，尚未形成真实仓库 ground truth。未完成项包括整机/跨平台审计、多 TUI 并发、runtime 专用页面、完整交互兼容矩阵，以及准确率、召回率和性能测量。隐藏思维链不在可采集范围内。当前版本适合本机研究和诊断，不应按生产级审计工具评价。"
+        "现有 Token 能力必须按证据层级解读：本地值是估算，多模态 full - text-only 是派生差分，完成 Usage 是供应商报告的结算基准。它们不构成剩余长度预测，也不构成独立计费审计。固定溯源 demo 仍很小，Linux 证据、跨供应商预检、多 TUI 并发、runtime 专用页面，以及准确率、召回率和性能开销仍需更大规模验证。隐藏思维链不在可采集范围内。"
     ))
     story.append(heading("代码位置", 2))
     story.append(data_table([
@@ -1772,7 +1817,10 @@ PostToolUse
         ["非交互运行", mono("appserver.py / runner.py"), mono("AppServerClient / run_codex_trace")],
         ["Hook 配置", mono("config/hooks.toml.example"), mono("PreToolUse / PostToolUse")],
         ["Hook 采集", mono("hook_collector.py"), mono("_read_stdin / build_record / main")],
-        ["统一事件与 Token", mono("normalize.py / enrich.py / model.py"), mono("normalize_run / token_usage / CanonicalEvent")],
+        ["统一事件与完成 Usage", mono("normalize.py / live_status.py / model.py"), mono("normalize_run / set_token_usage / CanonicalEvent")],
+        ["请求边界输入观测", mono("request_token_tap.py / monitor.py"), mono("RequestTokenTap / estimate_openai_request_input")],
+        ["流式输出与残差区间", mono("proxy_usage.py / live_status.py"), mono("ProxyUsageMeter / ResidualCalibrator")],
+        ["Token 仪表板", mono("templates/live_status.html"), mono("inflight_token_estimate / token_reconciliation")],
         ["命令分析", mono("commands.py"), mono("classify_command")],
         ["工作区变化", mono("snapshots.py"), mono("scan_after")],
         ["Linux 文件观察", mono("fswatch.py / monitor.py"), mono("InotifyWorkspaceObserver / file-audit windows")],
@@ -1785,7 +1833,7 @@ PostToolUse
     ], [42 * mm, 66 * mm, CONTENT_W - 108 * mm], font_size=7.9))
     story.append(Spacer(1, 8))
     story.append(para(
-        "本报告的实验数字在生成 PDF 时从 test/demo-run 读取并检查；页面截图来自同一目录下实际生成的 timeline.html。",
+        "本报告的旧溯源 demo 数字在生成 PDF 时从 tests/fixtures/demo_run 读取并检查；Token 能力的状态以 2026-08-11 源码、自动化回归和单独列出的真实供应商验收为准，不与 7 月固定 demo 混为同一组证据。",
         BODY_SMALL,
     ))
     return story

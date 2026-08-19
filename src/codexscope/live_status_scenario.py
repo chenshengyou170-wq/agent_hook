@@ -840,6 +840,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             status_path,
             host=args.host,
             port=args.port,
+            frontend="token",
         )
         server_thread = threading.Thread(
             target=server.serve_forever,
@@ -850,7 +851,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         actual_port = int(server.server_address[1])
         display_host = "127.0.0.1" if args.host in {"0.0.0.0", "::", ""} else args.host
         url_host = f"[{display_host}]" if ":" in display_host else display_host
-        url = f"http://{url_host}:{actual_port}/showcase"
+        url = f"http://{url_host}:{actual_port}/live"
         print(f"dashboard: {url}", flush=True)
         if args.open_browser:
             webbrowser.open(url)
