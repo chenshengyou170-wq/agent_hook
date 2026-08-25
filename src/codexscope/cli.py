@@ -153,6 +153,30 @@ def _parser() -> argparse.ArgumentParser:
         help="maximum OS-audit JSONL events (default: 200000)",
     )
     monitor.add_argument(
+        "--os-audit-profile",
+        choices=("behavior", "focused", "full"),
+        default="behavior",
+        help=(
+            "syscall capture profile: behavior-relevant process/file/network "
+            "evidence (default), focused key calls, or broader full capture"
+        ),
+    )
+    monitor.add_argument(
+        "--harness-telemetry",
+        choices=("off", "auto", "otel"),
+        default="off",
+        help=(
+            "Codex open-harness trace-safe telemetry: off (default), "
+            "best-effort auto collector startup, or strict OTLP collection"
+        ),
+    )
+    monitor.add_argument(
+        "--harness-telemetry-max-events",
+        type=_function_call_limit,
+        default=100_000,
+        help="maximum normalized harness span/event records (default: 100000)",
+    )
+    monitor.add_argument(
         "--security-policy",
         choices=("observe", "enforce"),
         default="observe",
@@ -194,6 +218,21 @@ def _parser() -> argparse.ArgumentParser:
         "codex_args",
         nargs=argparse.REMAINDER,
         help="arguments for Codex; use `--` before Codex options",
+    )
+    sub.add_parser(
+        "workbench",
+        help="open the interactive Lingmou web client for the active monitor",
+        add_help=False,
+    )
+    sub.add_parser(
+        "workbuddy",
+        help="run a clean Lingmou WorkBuddy MCP scenario with Codex by default",
+        add_help=False,
+    )
+    sub.add_parser(
+        "workbuddy-desktop",
+        help="prepare a real WorkBuddy Desktop MCP connection for a running scenario",
+        add_help=False,
     )
     run.add_argument(
         "--no-schema",
@@ -332,6 +371,12 @@ def _parser() -> argparse.ArgumentParser:
         "--open-browser",
         action="store_true",
         help="open the dashboard in the default browser (implies --web)",
+    )
+    status.add_argument(
+        "--frontend",
+        choices=("token", "lingmou"),
+        default="lingmou",
+        help="serve only the token or Lingmou frontend (default: lingmou)",
     )
     status.add_argument(
         "--analysis-backend",
@@ -500,6 +545,48 @@ def _normalized_os_audit_meta(meta: dict) -> dict[str, object]:
     }
 
 
+def _normalized_harness_telemetry_meta(meta: dict) -> dict[str, object]:
+    raw = meta.get("harness_telemetry")
+    telemetry = raw if isinstance(raw, dict) else {}
+    requested = str(telemetry.get("requested") or "off")
+    enabled = bool(telemetry.get("enabled", False))
+    collector_value = telemetry.get("collector")
+    collector = collector_value if isinstance(collector_value, dict) else {}
+
+    def count(key: str) -> int:
+        value = collector.get(key, telemetry.get(key, 0))
+        try:
+            return int(value or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    known_loss = bool(
+        telemetry.get("known_loss_detected")
+        or count("dropped_records")
+        or count("parse_errors")
+        or count("rejected_requests")
+        or count("persistence_errors")
+    )
+    return {
+        "requested": requested,
+        "enabled": enabled,
+        "backend": telemetry.get("backend") if enabled else None,
+        "max_events": (
+            None
+            if requested == "off" and not enabled
+            else telemetry.get("max_events", collector.get("max_events"))
+        ),
+        "status": str(
+            telemetry.get("status")
+            or ("enabled_unknown" if enabled else "disabled")
+        ),
+        "content_capture": bool(telemetry.get("content_capture", False)),
+        "known_loss_detected": known_loss,
+        "dropped_records": count("dropped_records"),
+        "parse_errors": count("parse_errors"),
+    }
+
+
 def _compatibility_warnings(meta_a: dict, meta_b: dict) -> list[str]:
     warnings: list[str] = []
     fields = (
@@ -526,6 +613,24 @@ def _compatibility_warnings(meta_a: dict, meta_b: dict) -> list[str]:
         if trace_a.get(key) != trace_b.get(key):
             warnings.append(
                 f"function_trace.{key} differs: {trace_a.get(key)!r} vs {trace_b.get(key)!r}"
+            )
+    harness_a = _normalized_harness_telemetry_meta(meta_a)
+    harness_b = _normalized_harness_telemetry_meta(meta_b)
+    for key in (
+        "requested",
+        "enabled",
+        "backend",
+        "max_events",
+        "status",
+        "content_capture",
+        "known_loss_detected",
+        "dropped_records",
+        "parse_errors",
+    ):
+        if harness_a.get(key) != harness_b.get(key):
+            warnings.append(
+                f"harness_telemetry.{key} differs: "
+                f"{harness_a.get(key)!r} vs {harness_b.get(key)!r}"
             )
     audit_a = _normalized_file_audit_meta(meta_a)
     audit_b = _normalized_file_audit_meta(meta_b)
@@ -589,11 +694,13 @@ def _compare(run_a: Path, run_b: Path, out: Path) -> Path:
         action
         for action in actions_a
         if action.get("action_type") not in nonsemantic_observations
+        and action.get("source") != "otel"
     ]
     semantic_b = [
         action
         for action in actions_b
         if action.get("action_type") not in nonsemantic_observations
+        and action.get("source") != "otel"
     ]
     comparison = align_tokens(tokens_from_actions(semantic_a), tokens_from_actions(semantic_b))
     comparison["warnings"] = _compatibility_warnings(meta_a, meta_b)
@@ -621,6 +728,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         from .status_cmd import main as status_main
 
         return status_main(raw[1:])
+    if raw and raw[0] == "workbench":
+        from .workbench_cmd import main as workbench_main
+
+        return workbench_main(raw[1:])
+    if raw and raw[0] == "workbuddy":
+        from .workbuddy_cmd import main as workbuddy_main
+
+        return workbuddy_main(raw[1:])
+    if raw and raw[0] == "workbuddy-desktop":
+        from .workbuddy_desktop import main as workbuddy_desktop_main
+
+        return workbuddy_desktop_main(raw[1:])
     if raw and raw[0] in {"usage-history", "usage"}:
         # `usage` remains as a friendly alias pointing at historical ccusage;
         # live session stats are `codexscope status`.
@@ -682,18 +801,31 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.command == "attach":
-        from .monitor import attach_command, read_active_monitor
+        from .monitor import (
+            LINGMOU_SECURITY_PATH_ENV,
+            attach_command,
+            attach_environment,
+            read_active_monitor,
+        )
 
         try:
-            command = attach_command(read_active_monitor(), args.codex_args)
+            registry = read_active_monitor()
+            command = attach_command(registry, args.codex_args)
+            environment = attach_environment(registry)
         except BaseException as exc:
             print(f"Cannot attach to CodexScope monitor: {exc}", file=sys.stderr)
             return 1
         if args.print_command:
-            print(shlex.join(command))
+            security_path = registry.get("lingmou_security_path")
+            display_command = (
+                ["env", f"{LINGMOU_SECURITY_PATH_ENV}={security_path}", *command]
+                if isinstance(security_path, str) and security_path
+                else command
+            )
+            print(shlex.join(display_command))
             return 0
         try:
-            os.execvp(command[0], command)
+            os.execvpe(command[0], command, environment)
         except OSError as exc:
             print(f"Cannot launch Codex TUI: {exc}", file=sys.stderr)
             return 1
@@ -725,6 +857,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     file_audit_max_events=args.file_audit_max_events,
                     os_audit=args.os_audit,
                     os_audit_max_events=args.os_audit_max_events,
+                    os_audit_profile=args.os_audit_profile,
+                    harness_telemetry=args.harness_telemetry,
+                    harness_telemetry_max_events=(
+                        args.harness_telemetry_max_events
+                    ),
                     security_policy=args.security_policy,
                     capture_surfaced_reasoning=args.capture_surfaced_reasoning,
                     request_token_tap_upstream=args.request_token_tap_upstream,

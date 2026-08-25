@@ -6,12 +6,14 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
+from codexscope import __version__
 from codexscope.live_security import (
     build_live_security_payload,
     classify_live_command,
 )
 from codexscope.live_status_server import create_live_status_server
 from codexscope.local_policies import match_local_policies
+from codexscope.runtime_policy import policy_decision
 
 
 def _status(now: float) -> dict:
@@ -235,6 +237,100 @@ def test_live_security_combines_real_tool_and_syscall_streams(tmp_path: Path) ->
     }
 
 
+def test_memory_injection_syscall_is_recorded_per_policy_without_fake_block(
+    tmp_path: Path,
+) -> None:
+    now = 1_800_000_000.0
+    run_dir = tmp_path / "run"
+    status_path = _write_run(run_dir, now=now)
+    audit_path = run_dir / "raw" / "os_audit.jsonl"
+    with audit_path.open("a", encoding="utf-8") as destination:
+        destination.write(
+            json.dumps(
+                {
+                    "seq": 3,
+                    "wall_time_ns": int((now - 0.2) * 1_000_000_000),
+                    "pid": 42,
+                    "tid": 42,
+                    "comm": "demo-worker",
+                    "syscall": "process_vm_writev",
+                    "category": "memory",
+                    "access": "cross_process_write",
+                    "success": True,
+                    "result": 16,
+                }
+            )
+            + "\n"
+        )
+
+    payload = build_live_security_payload(
+        json.loads(status_path.read_text(encoding="utf-8")),
+        run_dir=run_dir,
+        now=now,
+    )
+    event = next(
+        value
+        for value in payload["events"]
+        if value["technical"].get("syscall") == "process_vm_writev"
+    )
+    hit = next(value for value in event["policy_hits"] if value["id"] == "LING-INJECT-008")
+
+    assert event["risk"]["level"] == "critical"
+    assert event["blocked"] is False
+    assert hit["mode"] == "observe"
+    assert hit["result"] == "observed"
+    assert hit["action"] == "记录关键系统调用并告警"
+
+
+def test_runtime_tool_policy_decisions_are_visible_as_separate_hits(
+    tmp_path: Path,
+) -> None:
+    now = 1_800_000_000.0
+    run_dir = tmp_path / "run"
+    status_path = _write_run(run_dir, now=now)
+    status = json.loads(status_path.read_text(encoding="utf-8"))
+    status["tool_usage"]["recent"] = [
+        {
+            "id": "mcp-policy-1",
+            "type": "mcpToolCall",
+            "status": "completed",
+            "summary": "documents / read",
+            "started_at": now - 0.5,
+            "finished_at": now - 0.2,
+            "policy_decisions": [
+                policy_decision(
+                    "LING-MCP-DRIFT-033",
+                    reason="首次建立工具基线",
+                    result="baseline_created",
+                    stage="tool_before",
+                    evidence={"definition_fingerprint": "a" * 64},
+                ),
+                policy_decision(
+                    "LING-MCP-OUTPUT-INJECTION-034",
+                    reason="工具结果出现提示注入特征",
+                    result="review",
+                    stage="tool_after",
+                    evidence={"content_sha256": "b" * 64, "content_persisted": False},
+                ),
+            ],
+        }
+    ]
+
+    payload = build_live_security_payload(status, run_dir=run_dir, now=now)
+    event = next(
+        value
+        for value in payload["events"]
+        if value["technical"].get("item_id") == "mcp-policy-1"
+    )
+    hits = {value["id"]: value for value in event["policy_hits"]}
+
+    assert {"LING-MCP-DRIFT-033", "LING-MCP-OUTPUT-INJECTION-034"} <= hits.keys()
+    assert hits["LING-MCP-DRIFT-033"]["result"] == "baseline_created"
+    assert hits["LING-MCP-OUTPUT-INJECTION-034"]["result"] == "review"
+    assert event["blocked"] is False
+    assert event["risk"]["level"] == "high"
+
+
 def test_workspace_scenario_profile_drives_threat_chain(tmp_path: Path) -> None:
     now = 1_800_000_000.0
     workspace = tmp_path / "workspace"
@@ -300,6 +396,7 @@ def test_live_server_serves_compact_realtime_page_and_api(tmp_path: Path) -> Non
         status_path,
         host="127.0.0.1",
         port=0,
+        frontend="lingmou",
         analysis_backend="local",
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -317,6 +414,13 @@ def test_live_server_serves_compact_realtime_page_and_api(tmp_path: Path) -> Non
         assert "行为分析与预测" in html
         assert "总体行为分析" in html
         assert 'id="analysis-grid"' in html
+        assert 'id="startup-screen"' in html
+        assert "正在建立安全观测视图" in html
+        assert "等待首个任务" in html
+        assert "hasStartedTurn(payload)" in html
+        assert f'<meta name="application-version" content="{__version__}">' in html
+        assert f">v{__version__}<" in html
+        assert "__CODEXSCOPE_VERSION__" not in html
         assert "analysis-tabs" not in html
         assert "触发的风控策略" in html
         assert "场景图解 · 实时威胁链" not in html

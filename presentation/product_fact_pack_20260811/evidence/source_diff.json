@@ -1,0 +1,197 @@
+{
+  "manifest": {
+    "schema_version": "1.0",
+    "run_id": "e97c150e-e286-491c-aee0-51b7277ff5a0",
+    "status": "completed",
+    "created_at": "2026-07-15T13:14:40.183161+00:00",
+    "started_at": "2026-07-15T13:14:40.183172+00:00",
+    "runtime": {
+      "codexscope_version": "0.2.0",
+      "python": "3.11.9 (main, Apr 13 2026, 17:59:29) [Clang 14.0.6 ]",
+      "python_executable": "/home/abc/zju/codexscope/.venv/bin/python3.11",
+      "platform": "Linux-5.10.240-x86_64-with-glibc2.31",
+      "machine": "x86_64"
+    },
+    "git": {
+      "repo": "/home/abc/zju/.tmp/codexscope-live-repo-yyKsK7",
+      "git_head": "c6aae2900fbe82f59d2c964055e84c9ec5d1c8b4",
+      "git_branch": "master",
+      "git_status_before": ""
+    },
+    "repo": "/home/abc/zju/.tmp/codexscope-live-repo-yyKsK7",
+    "git_head": "c6aae2900fbe82f59d2c964055e84c9ec5d1c8b4",
+    "git_branch": "master",
+    "git_status_before": "",
+    "prompt_sha256": "fcb4ca1b5e8f00a3e52b82034308ee9bb0e5f82b98d5cd6d52c3f4fd295e4713",
+    "prompt_length": 145,
+    "codex_bin": "codex",
+    "codex_version": "codex-cli 0.144.1",
+    "model_requested": null,
+    "model_resolved": "gpt-5.6-sol",
+    "config_sha256": "532043d402c2249b31363eccf3f15571a2c9038093386c0373d0274f110562f0",
+    "approval_policy": "never",
+    "sandbox_policy": {
+      "type": "workspaceWrite",
+      "writableRoots": [
+        "/home/abc/zju/.tmp/codexscope-live-repo-yyKsK7"
+      ],
+      "networkAccess": false,
+      "excludeTmpdirEnvVar": false,
+      "excludeSlashTmp": false
+    },
+    "protocol_schema": {
+      "captured": false,
+      "skipped": true
+    },
+    "codex": {
+      "binary": "codex",
+      "version": "codex-cli 0.144.1"
+    },
+    "thread_id": "019f65ea-4841-7540-ab46-10f49096b5fb",
+    "model_provider": "openai",
+    "instruction_sources": [],
+    "effective_approval_policy": "never",
+    "effective_sandbox_policy": {
+      "type": "workspaceWrite",
+      "writableRoots": [],
+      "networkAccess": false,
+      "excludeTmpdirEnvVar": false,
+      "excludeSlashTmp": false
+    },
+    "turn_id": "019f65ea-48c5-7b90-b0a1-7dbf19b39669",
+    "turn_status": "completed",
+    "turn_duration_ms": 28164,
+    "finished_at": "2026-07-15T13:15:08.972763+00:00",
+    "duration_ms": 28790.669199
+  },
+  "event": {
+    "event_id": "item:exec-9196da20-43c4-4371-a1bb-5421853a78ff",
+    "seq": 12,
+    "source": "app_server",
+    "source_event": "item/completed",
+    "phase": "completed",
+    "action_type": "file_change",
+    "actor": "main_agent",
+    "timestamp_start_ns": 2183493339108027,
+    "timestamp_end_ns": 2183493497775471,
+    "wall_time_start_ns": 1784121299541594339,
+    "wall_time_end_ns": 1784121299700262113,
+    "session_id": null,
+    "thread_id": "019f65ea-4841-7540-ab46-10f49096b5fb",
+    "turn_id": "019f65ea-48c5-7b90-b0a1-7dbf19b39669",
+    "item_id": "exec-9196da20-43c4-4371-a1bb-5421853a78ff",
+    "parent_event_id": "turn:019f65ea-48c5-7b90-b0a1-7dbf19b39669",
+    "tool": "apply_patch",
+    "operation": "file_change",
+    "cwd": null,
+    "status": "completed",
+    "approval": null,
+    "exit_code": null,
+    "duration_ms": null,
+    "targets": [
+      "/home/abc/zju/.tmp/codexscope-live-repo-yyKsK7/calc.py"
+    ],
+    "affected_files": [
+      "calc.py"
+    ],
+    "affected_functions": [
+      {
+        "path": "calc.py",
+        "name": "add",
+        "start_line": 1,
+        "end_line": 3,
+        "role": "write",
+        "confidence": 0.98,
+        "evidence": "app_server_diff+snapshot_ast"
+      }
+    ],
+    "trigger": null,
+    "trigger_confidence": null,
+    "payload": {
+      "item": {
+        "type": "fileChange",
+        "id": "exec-9196da20-43c4-4371-a1bb-5421853a78ff",
+        "changes": [
+          {
+            "path": "/home/abc/zju/.tmp/codexscope-live-repo-yyKsK7/calc.py",
+            "kind": {
+              "type": "update",
+              "move_path": null
+            },
+            "diff": "@@ -2,2 +2,2 @@\n     \"\"\"Return the sum of two integers.\"\"\"\n-    return left - right\n+    return left + right\n"
+          }
+        ],
+        "status": "completed"
+      },
+      "_source_seq": 106,
+      "startedAtMs": 1784121299540,
+      "completedAtMs": 1784121299699
+    },
+    "anomalies": [],
+    "schema_version": "1.0",
+    "action_id": "item:exec-9196da20-43c4-4371-a1bb-5421853a78ff",
+    "kind": "fileChange",
+    "read_functions": [],
+    "test_functions": [],
+    "workspace_changes": [
+      {
+        "seq": 106,
+        "item_id": "exec-9196da20-43c4-4371-a1bb-5421853a78ff",
+        "action_type": "fileChange",
+        "path": "calc.py",
+        "before": "baseline/calc.py",
+        "after": "items/00000106-exec-9196da20-43c4-4371-a1bb-5421853a78ff-cc1d3ca041/calc.py",
+        "before_sha256": "405aaadb887d880ae2e13d576ebd4524dd12a001bf832d778a05d243779dafcc",
+        "after_sha256": "c3f7ec9143c6ebe46cacdff77bd34bf11def81a30877743f55a17f7975cdb79d",
+        "kind": "{'type': 'update', 'move_path': None}",
+        "reported_by_app_server": true,
+        "capture_source": "app_server_file_change",
+        "snapshot_omitted": false,
+        "semantic_diff_sha256": "a36ed329659829590ad544e338aa8589408611c22963691882a41734778328df",
+        "old_changed_ranges": [
+          {
+            "start": 3,
+            "end": 3
+          }
+        ],
+        "new_changed_ranges": [
+          {
+            "start": 3,
+            "end": 3
+          }
+        ]
+      }
+    ],
+    "attempted_files": []
+  },
+  "change": {
+    "seq": 106,
+    "item_id": "exec-9196da20-43c4-4371-a1bb-5421853a78ff",
+    "action_type": "fileChange",
+    "path": "calc.py",
+    "before": "baseline/calc.py",
+    "after": "items/00000106-exec-9196da20-43c4-4371-a1bb-5421853a78ff-cc1d3ca041/calc.py",
+    "before_sha256": "405aaadb887d880ae2e13d576ebd4524dd12a001bf832d778a05d243779dafcc",
+    "after_sha256": "c3f7ec9143c6ebe46cacdff77bd34bf11def81a30877743f55a17f7975cdb79d",
+    "kind": "{'type': 'update', 'move_path': None}",
+    "reported_by_app_server": true,
+    "capture_source": "app_server_file_change",
+    "snapshot_omitted": false,
+    "semantic_diff_sha256": "a36ed329659829590ad544e338aa8589408611c22963691882a41734778328df",
+    "old_changed_ranges": [
+      {
+        "start": 3,
+        "end": 3
+      }
+    ],
+    "new_changed_ranges": [
+      {
+        "start": 3,
+        "end": 3
+      }
+    ]
+  },
+  "before_text": "def add(left: int, right: int) -> int:\n    \"\"\"Return the sum of two integers.\"\"\"\n    return left - right\n",
+  "after_text": "def add(left: int, right: int) -> int:\n    \"\"\"Return the sum of two integers.\"\"\"\n    return left + right\n",
+  "diff": "@@ -2,2 +2,2 @@\n     \"\"\"Return the sum of two integers.\"\"\"\n-    return left - right\n+    return left + right\n"
+}

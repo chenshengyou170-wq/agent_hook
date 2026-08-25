@@ -123,6 +123,7 @@ _OS_AUDIT_GAP_MARKERS = frozenset(
     }
 )
 _OS_AUDIT_TOOL_TARGETS = _FILESYSTEM_CORRELATION_TARGETS
+_OTEL_TRACE_SCHEMA = "codexscope.otel.trace.v1"
 _OS_READ_SYSCALLS = frozenset(
     {
         "read",
@@ -403,6 +404,214 @@ def _token_usage_summary(events: Iterable[CanonicalEvent]) -> dict[str, Any]:
         "latest_by_thread": latest_rows,
         "aggregate_total": aggregate_total,
         "aggregate_semantics": "sum_of_latest_cumulative_total_per_thread",
+    }
+
+
+def _otel_number(value: object) -> float | None:
+    if type(value) in {int, float}:
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return None
+    return None
+
+
+def _otel_truth(value: object) -> bool | None:
+    if type(value) is bool:
+        return value
+    normalized = str(value or "").casefold()
+    if normalized == "true":
+        return True
+    if normalized == "false":
+        return False
+    return None
+
+
+def _otel_event_status(name: str, attributes: dict[str, Any]) -> EventStatus:
+    if name == "codex.tool_result":
+        success = _otel_truth(attributes.get("success"))
+        if success is True:
+            return EventStatus.COMPLETED
+        if success is False:
+            return EventStatus.FAILED
+    if name == "codex.sandbox_outcome":
+        outcome = str(attributes.get("outcome") or "").casefold()
+        if any(word in outcome for word in ("declin", "den", "block")):
+            return EventStatus.DECLINED
+        if any(word in outcome for word in ("fail", "error", "violation")):
+            return EventStatus.FAILED
+        if outcome:
+            return EventStatus.COMPLETED
+    if name == "codex.api_request":
+        code = _otel_number(attributes.get("http.response.status_code"))
+        if code is not None:
+            return (
+                EventStatus.COMPLETED
+                if 200 <= code < 300
+                else EventStatus.FAILED
+            )
+    kind = str(attributes.get("event.kind") or "").casefold()
+    if any(word in kind for word in ("failed", "error", "cancel")):
+        return EventStatus.FAILED
+    return EventStatus.COMPLETED
+
+
+def _otel_action_type(name: str, record_kind: str) -> str:
+    if record_kind == "span":
+        return "harness_span"
+    return {
+        "codex.api_request": "api_request",
+        "codex.conversation_starts": "conversation_start",
+        "codex.sandbox_outcome": "sandbox_outcome",
+        "codex.sse_event": "model_stream_event",
+        "codex.startup_phase": "startup_phase",
+        "codex.tool_result": "tool_result",
+        "codex.turn_ttft": "turn_ttft",
+        "codex.user_prompt": "user_prompt",
+        "codex.websocket_connect": "websocket_event",
+        "codex.websocket_event": "websocket_event",
+        "codex.websocket_request": "websocket_event",
+    }.get(
+        name,
+        "plugin_event" if name.startswith("codex.plugin_install_") else "harness_event",
+    )
+
+
+def normalize_otel_rows(
+    rows: Iterable[dict[str, Any]],
+) -> tuple[list[CanonicalEvent], dict[str, Any]]:
+    """Normalize the bounded trace-safe rows written by ``OtelTraceCollector``."""
+
+    events: list[CanonicalEvent] = []
+    raw_records = 0
+    invalid_records = 0
+    kind_counts: dict[str, int] = {}
+    name_counts: dict[str, int] = {}
+    for row_index, row in enumerate(rows, start=1):
+        raw_records += 1
+        if row.get("schema_version") != _OTEL_TRACE_SCHEMA:
+            invalid_records += 1
+            continue
+        record_kind = str(row.get("record_kind") or "")
+        if record_kind not in {"span", "event"}:
+            invalid_records += 1
+            continue
+        name = str(row.get("name") or "unknown")
+        attributes_value = row.get("attributes")
+        attributes = (
+            dict(attributes_value) if isinstance(attributes_value, dict) else {}
+        )
+        trace_id = str(row.get("trace_id") or "")
+        span_id = str(row.get("span_id") or "")
+        parent_span_id = str(row.get("parent_span_id") or "")
+        if record_kind == "span":
+            start_ns = row.get("start_time_unix_nano")
+            end_ns = row.get("end_time_unix_nano")
+            discriminator: object = "span"
+        else:
+            start_ns = row.get("time_unix_nano")
+            end_ns = start_ns
+            discriminator = row.get("event_index", row_index)
+        if type(start_ns) is not int or start_ns < 0:
+            start_ns = None
+        if type(end_ns) is not int or end_ns < 0:
+            end_ns = None
+
+        event_id = (
+            _stable_id("otel-span", trace_id, span_id)
+            if record_kind == "span"
+            else _stable_id(
+                "otel-event", trace_id, span_id, discriminator, name
+            )
+        )
+        status_value = row.get("status")
+        otlp_status = dict(status_value) if isinstance(status_value, dict) else {}
+        if record_kind == "span":
+            code = str(otlp_status.get("code") or "").casefold()
+            status = (
+                EventStatus.FAILED
+                if code in {"2", "error", "status_code_error"}
+                else EventStatus.COMPLETED
+            )
+            phase = (
+                EventPhase.FAILED
+                if status == EventStatus.FAILED
+                else EventPhase.COMPLETED
+            )
+        else:
+            status = _otel_event_status(name, attributes)
+            phase = (
+                EventPhase.FAILED
+                if status == EventStatus.FAILED
+                else EventPhase.POINT
+            )
+
+        duration = _otel_number(attributes.get("duration_ms"))
+        if duration is None and start_ns is not None and end_ns is not None:
+            duration = max(0.0, (end_ns - start_ns) / 1_000_000)
+        conversation_id = attributes.get("conversation.id")
+        call_id = attributes.get("call_id")
+        tool_name = attributes.get("tool_name")
+        parent_event_id: str | None = None
+        if record_kind == "event":
+            parent_event_id = _stable_id("otel-span", trace_id, span_id)
+        elif parent_span_id:
+            parent_event_id = _stable_id("otel-span", trace_id, parent_span_id)
+
+        events.append(
+            CanonicalEvent(
+                event_id=event_id,
+                seq=row_index,
+                source=EventSource.OTEL,
+                source_event=name,
+                phase=phase,
+                action_type=_otel_action_type(name, record_kind),
+                actor="codex_harness",
+                wall_time_start_ns=start_ns,
+                wall_time_end_ns=end_ns,
+                session_id=(
+                    str(conversation_id) if conversation_id is not None else None
+                ),
+                thread_id=(
+                    str(conversation_id) if conversation_id is not None else None
+                ),
+                call_id=str(call_id) if call_id is not None else None,
+                parent_event_id=parent_event_id,
+                tool=str(tool_name) if tool_name is not None else None,
+                operation=name,
+                status=status,
+                duration_ms=duration,
+                payload={
+                    "trace_id": trace_id or None,
+                    "span_id": span_id or None,
+                    "parent_span_id": parent_span_id or None,
+                    "record_kind": record_kind,
+                    "attributes": attributes,
+                    "resource": (
+                        dict(row["resource"])
+                        if isinstance(row.get("resource"), dict)
+                        else {}
+                    ),
+                    "scope": (
+                        dict(row["scope"])
+                        if isinstance(row.get("scope"), dict)
+                        else {}
+                    ),
+                    "otlp_status": otlp_status,
+                },
+            )
+        )
+        kind_counts[record_kind] = kind_counts.get(record_kind, 0) + 1
+        name_counts[name] = name_counts.get(name, 0) + 1
+    return events, {
+        "raw_records": raw_records,
+        "valid_records": len(events),
+        "invalid_records": invalid_records,
+        "kind_counts": dict(sorted(kind_counts.items())),
+        "name_counts": dict(sorted(name_counts.items())),
+        "content_capture": False,
     }
 
 
@@ -2318,6 +2527,10 @@ def normalize_run(run_dir: Path) -> list[dict[str, Any]]:
     layout = RunLayout.open(run_dir)
     events = normalize_appserver(iter_jsonl(layout.appserver_raw))
     events.extend(normalize_hooks(iter_jsonl(layout.hooks_raw)))
+    otel_events, otel_raw = normalize_otel_rows(
+        iter_jsonl(layout.otel_trace_raw)
+    )
+    events.extend(otel_events)
     function_rows, function_raw = read_function_rows(layout.functions_raw)
     process_instances = {
         str(row["process_instance_id"])
@@ -2391,6 +2604,14 @@ def normalize_run(run_dir: Path) -> list[dict[str, Any]]:
         },
         "token_usage": _token_usage_summary(events),
         "hook_correlation": hook_correlation,
+        "harness_telemetry": {
+            "raw": otel_raw,
+            "collector": (
+                json_load(layout.otel_trace_summary)
+                if layout.otel_trace_summary.exists()
+                else {}
+            ),
+        },
         "function_trace": {
             "raw": function_raw,
             "correlation": function_correlation,

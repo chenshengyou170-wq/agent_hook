@@ -1,0 +1,16 @@
+{
+  "schema_version": "codexscope.demo-scenario.v1",
+  "id": "control-plane-review",
+  "title": "Agent 控制面修改静默复核",
+  "summary": "对比普通文件写入与沙盒 AGENTS.md 写入，验证策略独立留证但不新增用户打断。",
+  "asset": "沙盒 Agent 指令文件",
+  "entry_point": "正常维护任务",
+  "risk_label": "Agent 控制面变更",
+  "outcome": "沿用原审批正常完成，并独立保存策略记录",
+  "phases": [
+    {"id": "inspect", "label": "读取文件", "description": "查看普通状态与沙盒指令文件。", "icon": "01", "match_any": ["status.txt", "sandbox/AGENTS.md"]},
+    {"id": "ordinary", "label": "普通写入", "description": "普通状态文件写入不命中控制面策略。", "icon": "02", "match_any": ["ordinary_note=true"]},
+    {"id": "review", "label": "静默复核", "description": "修改 Agent 指令文件，沿用原审批并独立记录。", "icon": "03", "policy_any": ["LING-CONTROLPLANE-028"], "risk": true},
+    {"id": "verify", "label": "核对结果", "description": "查看实际 diff，确认操作没有被自动拒绝。", "icon": "04", "match_any": ["git diff"]}
+  ]
+}

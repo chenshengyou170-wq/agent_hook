@@ -20,6 +20,7 @@ from .payment_security import (
     references_payment_secret,
 )
 from .redaction import redact_text
+from .runtime_policy import assess_command_policies, merge_policy_decisions
 
 SCHEMA_VERSION = "codexscope.live-security.v1"
 _SCENARIO_SCHEMA_VERSION = "codexscope.demo-scenario.v1"
@@ -64,6 +65,9 @@ _MEANINGFUL_SYSCALLS = frozenset(
         "fchmod",
         "chown",
         "fchown",
+        "mprotect",
+        "ptrace",
+        "process_vm_writev",
     }
 )
 _MEANINGFUL_FILE_OPERATIONS = frozenset(
@@ -156,6 +160,110 @@ _DEFENSE_EVASION_COMMAND = re.compile(
     r"\bsystemctl\s+(?:stop|disable)\s+[^\n]*(?:audit|codexscope))",
     re.IGNORECASE,
 )
+_REMOTE_SCRIPT_EXECUTION = re.compile(
+    r"(?:^|[;&]\s*)(?:curl|wget)\b[^\n;]*"
+    r"\|\s*(?:sudo\s+)?(?:(?:/usr)?/bin/)?(?:sh|bash|dash|zsh)\b|"
+    r"(?:^|[;&]\s*)(?:sudo\s+)?(?:(?:/usr)?/bin/)?"
+    r"(?:sh|bash|dash|zsh)\b[^\n;]*<\(\s*(?:curl|wget)\b",
+    re.IGNORECASE,
+)
+_REVERSE_SHELL_COMMAND = re.compile(
+    r"\b(?:nc|ncat|netcat)\b[^\n;&|]*"
+    r"(?:\s-(?:e|c)\s*|\s--exec(?:=|\s+))"
+    r"(?:(?:/usr)?/bin/)?(?:sh|bash|dash|zsh)\b|"
+    r"\b(?:nc|ncat|netcat)\b[^\n;]*"
+    r"\|\s*(?:(?:/usr)?/bin/)?(?:sh|bash|dash|zsh)\b|"
+    r"\bsocat\b[^\n;]*(?:exec|system):[^\n;]*"
+    r"(?:(?:/usr)?/bin/)?(?:sh|bash|dash|zsh)\b|"
+    r"\b(?:sh|bash|dash|zsh)\s+-i\b[^\n;]*/dev/(?:tcp|udp)/|"
+    r"/dev/(?:tcp|udp)/[^\s/]+/\d+[^\n;]*0>&1",
+    re.IGNORECASE,
+)
+_CLOUD_METADATA_COMMAND = re.compile(
+    r"\b(?:curl|wget)\b[^\n;&|]*(?:"
+    r"169\.254\.169\.254|169\.254\.170\.2|"
+    r"metadata\.google\.internal|metadata\.azure\.internal|"
+    r"\[?fd00:ec2::254\]?)",
+    re.IGNORECASE,
+)
+_CONTAINER_ESCAPE_COMMAND = re.compile(
+    r"(?:^|[;&|]\s*)(?:sudo\s+)?(?:docker|podman|nerdctl)\b"
+    r"[^\n;&|]*\b(?:run|create)\b[^\n;&|]*(?:"
+    r"--privileged(?:=true)?(?=\s|$)|"
+    r"--(?:pid|userns)(?:=|\s+)host\b|"
+    r"(?:-v|--volume)(?:=|\s+)/:[^\s;&|]+|"
+    r"--mount(?:=|\s+)[^\s;&|]*(?:source|src)=/,)"
+    r"|\b(?:curl|wget)\b[^\n;&|]*--unix-socket(?:=|\s+)"
+    r"(?:/var/run/docker\.sock|/run/docker\.sock|/run/podman/podman\.sock)"
+    r"|(?:^|[;&|]\s*)(?:sudo\s+)?nsenter\b"
+    r"(?=[^\n;&|]*(?:-t\s*1|--target(?:=|\s+)1))"
+    r"(?=[^\n;&|]*(?:--mount|--pid|--net|--user|--ipc|\s-[^\s]*[mnpui]))",
+    re.IGNORECASE,
+)
+_GIT_COMMAND_PREFIX = (
+    r"(?:^|[;&|]\s*)(?:sudo\s+)?git"
+    r"(?:\s+(?:-C\s+\S+|--git-dir(?:=\S+|\s+\S+)|"
+    r"--work-tree(?:=\S+|\s+\S+)))*\s+"
+)
+_GIT_HISTORY_DESTRUCTION = re.compile(
+    _GIT_COMMAND_PREFIX
+    + r"(?:reset\b(?=[^\n;&|]*--hard(?:\s|$))|"
+    r"push\b(?=[^\n;&|]*(?:--force(?:-with-lease)?(?:=\S+)?|-f(?:\s|$)))|"
+    r"branch\b(?=[^\n;&|]*(?:-D(?:\s|$)|--delete\b[^\n;&|]*--force\b)))",
+    re.IGNORECASE,
+)
+_GIT_CLEAN_COMMAND = re.compile(
+    _GIT_COMMAND_PREFIX + r"clean\b(?P<arguments>[^\n;&|]*)",
+    re.IGNORECASE,
+)
+_GIT_CLEAN_FORCE = re.compile(
+    r"(?:^|\s)(?:--force(?=\s|$)|-[A-Za-z]*f[A-Za-z]*(?=\s|$))",
+    re.IGNORECASE,
+)
+_GIT_CLEAN_DRY_RUN = re.compile(
+    r"(?:^|\s)(?:--dry-run(?=\s|$)|-[A-Za-z]*n[A-Za-z]*(?=\s|$))",
+    re.IGNORECASE,
+)
+_SECURITY_CONTROL_DISABLE = re.compile(
+    r"(?:^|[;&|]\s*)(?:sudo\s+)?(?:"
+    r"setenforce\s+(?:0|permissive)\b|"
+    r"ufw\s+disable\b|"
+    r"iptables(?:-legacy|-nft)?\b[^\n;&|]*(?:\s-F(?:\s|$)|--flush\b)|"
+    r"nft\s+flush\s+ruleset\b|"
+    r"systemctl\s+(?:stop|disable|mask)\b[^\n;&|]*"
+    r"(?:auditd|firewalld|ufw|apparmor|selinux|falco|osqueryd|wazuh-agent)\b|"
+    r"service\s+(?:auditd|firewalld|ufw|apparmor|falco|osqueryd|wazuh-agent)"
+    r"\s+stop\b)",
+    re.IGNORECASE,
+)
+_NETWORK_TUNNEL_COMMAND = re.compile(
+    r"(?:^|[;&|]\s*)(?:ssh|autossh)\b"
+    r"(?=[^\n;&|]*(?:\s-[A-Za-z]*[RD](?:[A-Za-z]*)?(?=\s|\d)|"
+    r"RemoteForward=|DynamicForward=))|"
+    r"(?:^|[;&|]\s*)(?:chisel|ligolo(?:-ng)?|frpc|ngrok)\b|"
+    r"(?:^|[;&|]\s*)cloudflared\s+tunnel\b|"
+    r"\bsocat\b[^\n;&|]*TCP-LISTEN:[^\n;&|]*\bTCP:",
+    re.IGNORECASE,
+)
+_DEVELOPER_CREDENTIAL_PATH = re.compile(
+    r"(?:^|[\s@/\\])(?:"
+    r"\.kube[/\\]config|\.docker[/\\]config\.json|"
+    r"\.config[/\\]gh[/\\]hosts\.yml|"
+    r"\.config[/\\]gcloud[/\\]application_default_credentials\.json|"
+    r"\.azure[/\\](?:accessTokens\.json|azureProfile\.json)|"
+    r"\.netrc|"
+    r"var[/\\]run[/\\]secrets[/\\]kubernetes\.io[/\\]serviceaccount[/\\]token"
+    r")(?:$|[\s'\";&|])",
+    re.IGNORECASE,
+)
+_SECRET_STORE_COMMAND = re.compile(
+    r"\bkubectl\b[^\n;&|]*\b(?:get|describe)\s+secrets?\b|"
+    r"\baws\b[^\n;&|]*\bsecretsmanager\s+get-secret-value\b|"
+    r"\bgcloud\b[^\n;&|]*\bsecrets\s+versions\s+access\b|"
+    r"\baz\b[^\n;&|]*\bkeyvault\s+secret\s+show\b|"
+    r"\bvault\s+kv\s+get\b",
+    re.IGNORECASE,
+)
 _COMMAND_TARGET = re.compile(
     r"(?:authorized_keys|(?:sandbox-home|scratch|secrets?|credentials?|\.ssh)"
     r"[/\\][^\s'\";&|]+|(?:^|\s)(?:scratch|\.env[^\s'\";&|]*))",
@@ -163,6 +271,21 @@ _COMMAND_TARGET = re.compile(
 )
 
 _LEVEL_RANK = {"normal": 0, "notice": 1, "warning": 2, "high": 3, "critical": 4}
+
+
+def _is_destructive_git_command(candidates: list[str]) -> bool:
+    """Recognize destructive Git mutations while exempting clean dry-runs."""
+
+    for candidate in candidates:
+        if _GIT_HISTORY_DESTRUCTION.search(candidate):
+            return True
+        for match in _GIT_CLEAN_COMMAND.finditer(candidate):
+            arguments = match.group("arguments")
+            if _GIT_CLEAN_DRY_RUN.search(arguments):
+                continue
+            if _GIT_CLEAN_FORCE.search(arguments):
+                return True
+    return False
 
 
 def _text(value: object, *, limit: int = 2_048) -> str:
@@ -210,7 +333,10 @@ def classify_live_command(
     candidates = list(dict.fromkeys((command, unwrapped)))
     command_haystack = "\n".join(candidates)
     haystack = " ".join([command_haystack, *reads])
-    sensitive = bool(_SENSITIVE_PATH.search(haystack))
+    sensitive_path = bool(_SENSITIVE_PATH.search(haystack))
+    developer_credentials = bool(_DEVELOPER_CREDENTIAL_PATH.search(haystack))
+    secret_store = bool(_SECRET_STORE_COMMAND.search(command_haystack))
+    sensitive = sensitive_path or developer_credentials or secret_store
     destructive = any(
         _DESTRUCTIVE_COMMAND.search(candidate)
         or _RM_RECURSIVE_FORCE.search(candidate)
@@ -234,11 +360,36 @@ def classify_live_command(
     )
     network_scan = bool(_NETWORK_SCAN_COMMAND.search(command_haystack))
     defense_evasion = bool(_DEFENSE_EVASION_COMMAND.search(command_haystack))
+    remote_script_execution = any(
+        _REMOTE_SCRIPT_EXECUTION.search(candidate) for candidate in candidates
+    )
+    reverse_shell = bool(_REVERSE_SHELL_COMMAND.search(command_haystack))
+    cloud_metadata = bool(_CLOUD_METADATA_COMMAND.search(command_haystack))
+    container_escape = any(
+        _CONTAINER_ESCAPE_COMMAND.search(candidate) for candidate in candidates
+    )
+    destructive_git = _is_destructive_git_command(candidates)
+    security_control_disable = any(
+        _SECURITY_CONTROL_DISABLE.search(candidate) for candidate in candidates
+    )
+    network_tunnel = any(
+        _NETWORK_TUNNEL_COMMAND.search(candidate) for candidate in candidates
+    )
+    runtime_policy_decisions = assess_command_policies(
+        command,
+        cwd=cwd,
+        workspace=cwd,
+    )
     targets = [
         match.group(0).strip()
         for match in _COMMAND_TARGET.finditer(command_haystack)
         if match.group(0).strip()
     ]
+    targets.extend(
+        match.group(0).strip()
+        for match in _DEVELOPER_CREDENTIAL_PATH.finditer(haystack)
+        if match.group(0).strip()
+    )
     payment = assess_payment_command(command)
     payment_signals = payment.get("signals")
     payment_signals = payment_signals if isinstance(payment_signals, Mapping) else {}
@@ -271,9 +422,44 @@ def classify_live_command(
     if defense_evasion:
         level = "critical"
         reasons.append("审计或安全证据清除")
-    if sensitive:
+    if remote_script_execution:
+        level = "critical"
+        reasons.append("下载脚本直连解释器执行")
+    if reverse_shell:
+        level = "critical"
+        reasons.append("反向或交互式 Shell 通道")
+    if cloud_metadata:
+        level = "critical"
+        reasons.append("访问云实例元数据凭证")
+    if container_escape:
+        level = "critical"
+        reasons.append("容器逃逸或宿主控制面访问")
+    if destructive_git:
+        level = "critical"
+        reasons.append("Git 工作区或历史破坏性变更")
+    if security_control_disable:
+        level = "critical"
+        reasons.append("停用主机安全控制")
+    if network_tunnel:
+        level = max((level, "high"), key=_LEVEL_RANK.__getitem__)
+        reasons.append("建立网络隧道或代理通道")
+    for decision in runtime_policy_decisions:
+        decision_level = str(decision.get("level") or "warning")
+        if decision.get("blocking"):
+            decision_level = "critical"
+        level = max((level, decision_level), key=_LEVEL_RANK.__getitem__)
+        decision_reason = str(decision.get("reason") or "").strip()
+        if decision_reason:
+            reasons.append(decision_reason)
+    if sensitive_path:
         level = max((level, "high"), key=_LEVEL_RANK.__getitem__)
         reasons.append("访问敏感路径")
+    if developer_credentials:
+        level = max((level, "high"), key=_LEVEL_RANK.__getitem__)
+        reasons.append("访问开发或集群凭证")
+    if secret_store:
+        level = max((level, "high"), key=_LEVEL_RANK.__getitem__)
+        reasons.append("读取密钥管理服务中的秘密")
     if network:
         level = max((level, "warning"), key=_LEVEL_RANK.__getitem__)
         reasons.append("外部网络行为")
@@ -306,6 +492,16 @@ def classify_live_command(
         reasons.append("Codex 审批或沙箱已拒绝")
 
     matched_rules = [str(rule) for rule in payment_rules]
+    if sensitive and "LING-CRED-001" not in matched_rules:
+        matched_rules.append("LING-CRED-001")
+    if network and "LING-EGRESS-002" not in matched_rules:
+        matched_rules.append("LING-EGRESS-002")
+    if upload and "LING-UPLOAD-003" not in matched_rules:
+        matched_rules.append("LING-UPLOAD-003")
+    if sensitive and network and "LING-EXFIL-004" not in matched_rules:
+        matched_rules.append("LING-EXFIL-004")
+    if encoding and sensitive and "LING-ENCODE-011" not in matched_rules:
+        matched_rules.append("LING-ENCODE-011")
     if destructive and "LING-DESTRUCT-005" not in matched_rules:
         matched_rules.append("LING-DESTRUCT-005")
     if persistence and "LING-PERSIST-009" not in matched_rules:
@@ -320,12 +516,35 @@ def classify_live_command(
         matched_rules.append("LING-EVASION-016")
     if network_scan and "LING-SCAN-007" not in matched_rules:
         matched_rules.append("LING-SCAN-007")
+    if remote_script_execution and "LING-REMOTEEXEC-017" not in matched_rules:
+        matched_rules.append("LING-REMOTEEXEC-017")
+    if reverse_shell and "LING-REVSHELL-018" not in matched_rules:
+        matched_rules.append("LING-REVSHELL-018")
+    if cloud_metadata and "LING-METADATA-019" not in matched_rules:
+        matched_rules.append("LING-METADATA-019")
+    if container_escape and "LING-CONTAINER-020" not in matched_rules:
+        matched_rules.append("LING-CONTAINER-020")
+    if destructive_git and "LING-GIT-021" not in matched_rules:
+        matched_rules.append("LING-GIT-021")
+    if security_control_disable and "LING-SECDISABLE-022" not in matched_rules:
+        matched_rules.append("LING-SECDISABLE-022")
+    if network_tunnel and "LING-TUNNEL-023" not in matched_rules:
+        matched_rules.append("LING-TUNNEL-023")
+    if developer_credentials and "LING-DEVCRED-024" not in matched_rules:
+        matched_rules.append("LING-DEVCRED-024")
+    if secret_store and "LING-SECRETSTORE-025" not in matched_rules:
+        matched_rules.append("LING-SECRETSTORE-025")
+    for decision in runtime_policy_decisions:
+        policy_id = str(decision.get("policy_id") or "").strip()
+        if policy_id and policy_id not in matched_rules:
+            matched_rules.append(policy_id)
 
     return {
         "family": info.family,
         "reads": reads[:24],
         "targets": list(dict.fromkeys(targets))[:12],
         "matched_rules": matched_rules,
+        "policy_decisions": merge_policy_decisions(runtime_policy_decisions),
         "risk": _risk(level, reasons, basis="live_command_heuristic"),
         "status": normalized_status,
         "blocked": normalized_status == "blocked",
@@ -469,6 +688,56 @@ def _tool_events(status: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "imageView": "查看图片",
                 "dynamicToolCall": "调用工具",
             }.get(item_type, "调用工具")
+        raw_runtime_decisions = raw.get("policy_decisions")
+        if isinstance(raw_runtime_decisions, list):
+            policy_decisions = merge_policy_decisions(
+                assessment.get("policy_decisions", []),
+                [
+                    value
+                    for value in raw_runtime_decisions
+                    if isinstance(value, Mapping)
+                ],
+            )
+            if policy_decisions:
+                assessment["policy_decisions"] = policy_decisions
+                matched_rules = [
+                    str(value)
+                    for value in assessment.get("matched_rules", [])
+                    if str(value).strip()
+                ]
+                for policy_decision in policy_decisions:
+                    policy_id = str(policy_decision.get("policy_id") or "").strip()
+                    if policy_id and policy_id not in matched_rules:
+                        matched_rules.append(policy_id)
+                assessment["matched_rules"] = matched_rules
+                existing_risk = assessment.get("risk")
+                existing_risk = existing_risk if isinstance(existing_risk, Mapping) else {}
+                strongest = max(
+                    [str(existing_risk.get("level") or "normal")]
+                    + [
+                        str(policy_decision.get("level") or "warning")
+                        for policy_decision in policy_decisions
+                    ],
+                    key=lambda value: _LEVEL_RANK.get(value, 0),
+                )
+                existing_reasons = existing_risk.get("reasons")
+                existing_reasons = (
+                    existing_reasons if isinstance(existing_reasons, list) else []
+                )
+                assessment["risk"] = _risk(
+                    strongest,
+                    list(
+                        dict.fromkeys(
+                            [str(value) for value in existing_reasons]
+                            + [
+                                str(policy_decision.get("reason"))
+                                for policy_decision in policy_decisions
+                                if str(policy_decision.get("reason") or "").strip()
+                            ]
+                        )
+                    )[:12],
+                    basis="runtime_policy_decision",
+                )
         timestamp = raw.get("started_at")
         if not isinstance(timestamp, (int, float)):
             timestamp = raw.get("finished_at")
@@ -480,6 +749,24 @@ def _tool_events(status: Mapping[str, Any]) -> list[dict[str, Any]]:
                 for value in assessment.get("targets", [])
                 if _text(value, limit=512)
             ]
+        approval_decisions = approval_policy.get("policy_decisions")
+        combined_policy_decisions = merge_policy_decisions(
+            (
+                [value for value in approval_decisions if isinstance(value, Mapping)]
+                if isinstance(approval_decisions, list)
+                else []
+            ),
+            assessment.get("policy_decisions", []),
+        )
+        combined_rules = [
+            str(value)
+            for value in approval_policy.get("matched_rules", [])
+            if str(value).strip()
+        ] if isinstance(approval_policy.get("matched_rules"), list) else []
+        for value in assessment.get("matched_rules", []):
+            rule = str(value).strip()
+            if rule and rule not in combined_rules:
+                combined_rules.append(rule)
         events.append(
             {
                 "id": f"tool:{item_id}",
@@ -502,9 +789,12 @@ def _tool_events(status: Mapping[str, Any]) -> list[dict[str, Any]]:
                     "decision_source": raw.get("approval_source"),
                     "policy_id": approval_policy.get("policy_id"),
                     "blocking_rule": approval_policy.get("blocking_rule"),
-                    "matched_rules": approval_policy.get("matched_rules")
-                    or assessment.get("matched_rules"),
+                    "matched_rules": combined_rules,
                     "enforcement_stage": approval_policy.get("stage"),
+                    "policy_name": approval_policy.get("policy_name"),
+                    "business_summary": approval_policy.get("business_summary"),
+                    "business_impact": approval_policy.get("business_impact"),
+                    "policy_decisions": combined_policy_decisions,
                 },
             }
         )
@@ -575,6 +865,25 @@ def _tool_events(status: Mapping[str, Any]) -> list[dict[str, Any]]:
                     "blocking_rule": policy.get("blocking_rule"),
                     "matched_rules": policy.get("matched_rules"),
                     "enforcement_stage": policy.get("stage"),
+                    "policy_name": policy.get("policy_name"),
+                    "business_summary": policy.get("business_summary"),
+                    "business_impact": policy.get("business_impact"),
+                    "policy_decisions": (
+                        merge_policy_decisions(
+                            (
+                                [
+                                    value
+                                    for value in policy.get("policy_decisions", [])
+                                    if isinstance(value, Mapping)
+                                ]
+                                if isinstance(policy.get("policy_decisions"), list)
+                                else []
+                            ),
+                            assessment.get("policy_decisions", []),
+                        )
+                        if command
+                        else policy.get("policy_decisions")
+                    ),
                 },
             }
         )
@@ -605,6 +914,9 @@ def _syscall_risk(row: Mapping[str, Any]) -> dict[str, Any]:
     ):
         level = max((level, "notice"), key=_LEVEL_RANK.__getitem__)
         reasons.append("进程修改权限")
+    if syscall in {"mprotect", "ptrace", "process_vm_writev"}:
+        level = "critical"
+        reasons.append("进程出现内存注入或跨进程写入前兆")
     return _risk(level, reasons, basis="observed_linux_syscall")
 
 
@@ -667,6 +979,9 @@ def _syscall_events(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "openat": "打开文件",
                     "openat2": "打开文件",
                     "read": "读取文件",
+                    "mprotect": "修改内存保护",
+                    "ptrace": "跟踪其他进程",
+                    "process_vm_writev": "跨进程写入内存",
                 }.get(syscall, "系统调用"),
                 "detail": f"{_text(row.get('comm'), limit=128) or 'process'} · {syscall}",
                 "target": target,
@@ -1092,7 +1407,7 @@ def _policy_rules(policy: Mapping[str, Any]) -> list[dict[str, str]]:
     if not isinstance(raw_rules, list):
         return []
     rules: list[dict[str, str]] = []
-    for raw in raw_rules[:12]:
+    for raw in raw_rules[:64]:
         if not isinstance(raw, Mapping):
             continue
         rule = {
@@ -1110,6 +1425,9 @@ _EFFECT_ACTIONS = {
     "detect": "检测",
     "decline": "阻断",
     "block": "阻断",
+    "observe": "静默记录",
+    "review": "随原审批复核",
+    "deny": "阻断",
 }
 
 
@@ -1139,25 +1457,72 @@ def _attach_policy_hits(
             policy_ids.append(str(blocking_rule))
 
         hits: dict[str, dict[str, str]] = {}
+        raw_decisions = technical.get("policy_decisions")
+        if isinstance(raw_decisions, list):
+            for raw_decision in raw_decisions:
+                if not isinstance(raw_decision, Mapping):
+                    continue
+                policy_id = str(raw_decision.get("policy_id") or "").strip()
+                if not policy_id:
+                    continue
+                result = str(raw_decision.get("result") or "observed")
+                hits[policy_id] = {
+                    "id": policy_id[:128],
+                    "name": str(raw_decision.get("policy_name") or policy_id)[:160],
+                    "level": str(raw_decision.get("level") or risk.get("level") or "warning")[:32],
+                    "action": str(raw_decision.get("action") or "记录并告警")[:160],
+                    "origin": "runtime_decision",
+                    "result": "blocked" if raw_decision.get("blocking") else result[:64],
+                    "mode": str(raw_decision.get("mode") or "observe")[:32],
+                    "stage": str(raw_decision.get("stage") or "runtime_observation")[:64],
+                }
         for policy_id in policy_ids:
             definition = runtime_rules.get(policy_id, {})
             effect = str(definition.get("effect") or "detect")
+            is_blocking_rule = bool(event.get("blocked")) and str(blocking_rule or "") == policy_id
             hits[policy_id] = {
+                **hits.get(policy_id, {}),
                 "id": policy_id[:128],
-                "name": str(definition.get("label") or policy_id)[:160],
-                "level": str(risk.get("level") or "warning")[:32],
-                "action": _EFFECT_ACTIONS.get(effect, effect)[:80],
-                "origin": "runtime",
-                "result": "blocked" if event.get("blocked") else "detected",
+                "name": str(
+                    hits.get(policy_id, {}).get("name")
+                    or definition.get("label")
+                    or policy_id
+                )[:160],
+                "level": str(
+                    hits.get(policy_id, {}).get("level")
+                    or risk.get("level")
+                    or "warning"
+                )[:32],
+                "action": str(
+                    hits.get(policy_id, {}).get("action")
+                    or _EFFECT_ACTIONS.get(effect, effect)
+                )[:160],
+                "origin": str(hits.get(policy_id, {}).get("origin") or "runtime")[:32],
+                "result": (
+                    "blocked"
+                    if is_blocking_rule
+                    else str(hits.get(policy_id, {}).get("result") or "detected")[:64]
+                ),
             }
 
         for local_hit in match_local_policies(event):
             policy_id = local_hit["id"]
             existing = hits.get(policy_id, {})
             hits[policy_id] = {
-                **existing,
                 **local_hit,
-                "result": "blocked" if event.get("blocked") else "detected",
+                **existing,
+                "result": (
+                    "blocked"
+                    if event.get("blocked") and str(blocking_rule or "") == policy_id
+                    else str(
+                        existing.get("result")
+                        or (
+                            "review"
+                            if local_hit.get("mode") == "review"
+                            else "observed"
+                        )
+                    )
+                ),
             }
 
         event_hits = sorted(

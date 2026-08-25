@@ -1,0 +1,82 @@
+[
+  {
+    "number": 9,
+    "page": "summary",
+    "filename": "09_product_fact_matrix.png"
+  },
+  {
+    "number": 10,
+    "page": "agent_fields",
+    "filename": "10_agent_event_field_table.png"
+  },
+  {
+    "number": 11,
+    "page": "raw_jsonl",
+    "filename": "11_raw_jsonl_evidence.png"
+  },
+  {
+    "number": 12,
+    "page": "process_tree",
+    "filename": "12_real_process_tree.png"
+  },
+  {
+    "number": 13,
+    "page": "network",
+    "filename": "13_real_network_connections.png"
+  },
+  {
+    "number": 14,
+    "page": "syscall_timeline",
+    "filename": "14_real_syscall_timeline.png"
+  },
+  {
+    "number": 15,
+    "page": "collection_quality",
+    "filename": "15_latency_loss_measurement_gap.png"
+  },
+  {
+    "number": 16,
+    "page": "syscall_coverage",
+    "filename": "16_syscall_coverage_benchmark_gap.png"
+  },
+  {
+    "number": 17,
+    "page": "ir_fields",
+    "filename": "17_agent_execution_ir_fields.png"
+  },
+  {
+    "number": 18,
+    "page": "cross_layer",
+    "filename": "18_real_cross_layer_evidence_graph.png"
+  },
+  {
+    "number": 19,
+    "page": "source_diff",
+    "filename": "19_real_source_function_diff.png"
+  },
+  {
+    "number": 20,
+    "page": "risk",
+    "filename": "20_risk_engine_inventory.png"
+  },
+  {
+    "number": 21,
+    "page": "controls",
+    "filename": "21_controls_and_rollback_concept.png"
+  },
+  {
+    "number": 22,
+    "page": "multiagent",
+    "filename": "22_real_multiagent_evidence.png"
+  },
+  {
+    "number": 23,
+    "page": "cloud",
+    "filename": "23_cloud_platform_concept.png"
+  },
+  {
+    "number": 24,
+    "page": "roadmap",
+    "filename": "24_cloud_12_month_roadmap.png"
+  }
+]

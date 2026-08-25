@@ -50,6 +50,7 @@ codexscope monitor \
   -C /path/to/workspace \
   --out /private/path/outside/workspace/run-a \
   --os-audit auto \
+  --os-audit-profile behavior \
   --os-audit-max-events 200000
 ```
 
@@ -76,6 +77,29 @@ codexscope monitor --os-audit strace
 这里的 `strace` 表示严格失败策略，不是“绝对完整”的承诺。进程树以外的活动
 仍然不在采集范围内；报告显示 `completed` 也只表示没有检测到已知缺口。
 
+## behavior、focused 和 full 采集档位
+
+失败策略（`off/auto/strace`）与采集档位是两个独立维度。`--os-audit-profile`
+控制交给 `strace` 的 syscall 集合：
+
+| 档位 | 主要调用 | 适合场景 |
+|---|---|---|
+| `behavior` | 默认；成功执行、进程派生、工作区/敏感路径访问、文件与权限修改、网络端点活动；过滤例行外部读取、PATH 探测，并对相同 PID/对象的重复行为做时间窗去重 | 长时间运行的实时工作台，直接回答“Agent 做了什么” |
+| `focused` | 执行、打开文件、连接/发送、路径与权限修改等重点调用，不做行为语义过滤 | 调试行为过滤或需要逐条重点调用时 |
+| `full` | `strace` 的文件、网络、进程集合，以及 read/write、目录读取和 fd 操作 | 需要区分实际读写、接收、fork/clone 等更完整事实的短时取证 |
+
+例如，严格失败策略与 full 档可以组合：
+
+```bash
+codexscope monitor --os-audit strace --os-audit-profile full
+```
+
+`behavior` 与 `focused` 都不记录实际 `read/write` 或接收调用；`behavior` 会额外
+保留 fork/clone 与进程信号等生命周期证据，再在解析后只持久化能解释行为的记录。
+`observed_events`、`filtered_events`、`filtered_noise` 和 `filtered_repeats` 分开记录
+命中与有意过滤。有意过滤不是采集缺口，不会设置 `known_loss`；真正的 reader 错误、
+解析错误和上限丢失仍会降级。任何档位都不能用缺少某一行来证明调用没有发生。
+
 ## 记录上限
 
 `--os-audit-max-events` 控制写入 `raw/os_audit.jsonl` 的最大事件数，默认
@@ -94,8 +118,8 @@ collector 还设置了 64 MiB 的原始 journal 上限。事件数和字节数�
 
 ## 实际能看到什么
 
-审计后端只订阅文件、进程和网络相关的系统调用，以及解析文件描述符所需的
-少量调用。它不是把 `futex`、内存映射、时钟等每一条内核调用全部抄下来。
+审计后端只订阅当前档位配置的文件、进程和网络相关系统调用。即使使用 `full`，
+它也不是把 `futex`、内存映射、时钟等每一条内核调用全部抄下来。
 
 ### PID、TID 和 PPID
 
@@ -108,21 +132,23 @@ collector 还设置了 64 MiB 的原始 journal 上限。事件数和字节数�
 
 ### 只读和写入访问
 
-`open`/`openat`/`openat2` 的 flags 用来区分只读、只写和读写打开。实际的
-`read`、`pread*`、`readv`、`write`、`pwrite*`、`writev` 等调用记录文件
-描述符、返回字节数和结果；能够解析描述符时还会带上路径。
+三个档位都会根据所捕获 `open`/`openat`（`full` 还包含 `openat2`）的 flags
+区分只读、只写和读写打开。`full` 档还记录实际的
+`read`、`pread*`、`readv`、`write`、`pwrite*`、`writev` 等调用；记录包含文件
+描述符、返回字节数和结果，能够解析描述符时还会带上路径。
 
 只读打开与实际读取是两件事。`openat(..., O_RDONLY)` 说明进程尝试以只读
 方式打开文件，成功的 `read` 才说明该描述符返回过数据。路径解析失败时，
 事件仍保留 PID、syscall、fd 和结果，不会臆造文件名。
 
-审计还保留 `stat`、`access`、`readlink`、重命名、创建和删除等文件元数据
-操作。路径位于工作区时使用相对路径；外部绝对路径会标出自己的 scope，
-不会误关联到同名工作区文件。
+`full` 档还保留 `stat`、`access`、`readlink` 等读取元数据操作；三个档位都覆盖
+各自配置中的重命名、创建和删除等重点修改。路径位于工作区时使用相对路径；
+外部绝对路径会标出自己的 scope，不会误关联到同名工作区文件。
 
 ### exec、fork 和后台子进程
 
-`execve`/`execveat` 记录被执行程序的路径和执行结果。`fork`、`vfork`、
+三个档位都用 `execve`/`execveat` 记录被执行程序的路径和执行结果；`behavior` 会过滤
+PATH 搜索常见的 `ENOENT/ENOTDIR` 失败。`behavior` 与 `full` 档的 `fork`、`vfork`、
 `clone`、`clone3` 成功时，返回值可用于建立父子进程关系。报告中的
 `SPAWNS` 和 `EXECUTES_PROCESS` 边来自这些系统调用，不是根据命令文本猜测。
 
@@ -132,9 +158,10 @@ collector 还设置了 64 MiB 的原始 journal 上限。事件数和字节数�
 
 ### 网络活动
 
-网络记录覆盖 socket 创建，以及 `connect`、`bind`、`listen`、`accept*`、
-`send*`、`recv*`、`shutdown` 等调用。内核参数可解码时，事件会保存地址、
-端口、协议族、返回字节数和 errno。
+`behavior` 与 `focused` 档保留 `connect` 与发送重点调用；`behavior` 将同一 PID、
+端点、结果在时间窗内的重复活动收敛为一个行为节点。`full` 档进一步覆盖 socket 创建、
+`bind`、`listen`、`accept*`、`recv*`、`shutdown` 等网络调用。内核参数可解码时，
+事件会保存地址、端口、协议族、返回字节数和 errno。
 
 这可以回答“哪个 PID 连接了哪个 IP/端口”“一次发送或接收返回了多少字节”。
 它不会解密 TLS，也不保存发送和接收缓冲区，因此通常无法给出 HTTPS URL、
@@ -143,9 +170,10 @@ collector 还设置了 64 MiB 的原始 journal 上限。事件数和字节数�
 
 ## 不保存 buffer 和网络 payload
 
-CodexScope 用 `strace` 的 raw 参数输出处理 `read`、`write`、`send*`、
-`recv*` 等带缓冲区的调用。原始 buffer 地址、fd、长度和返回值可用于统计，
-缓冲区内容不会进入 JSONL。网络 payload 同样不保留。
+CodexScope 对 `read`、`write` 和接收类调用使用 `strace` raw 参数输出。发送类调用
+需要让 `strace` 解码 sockaddr 才能保留目标端点；解析器在 JSON 编码前立即丢弃
+buffer 参数，只写入 fd、返回字节数和 `payload_omitted=true`。因此网络 payload
+不会进入 JSONL、SQLite 或 API。
 
 这条规则只针对 `raw/os_audit.jsonl`。同一个 run 中的 app-server 消息、
 命令、diff、快照或工具结果可能仍含项目内容，所以不能因为 syscall journal
@@ -167,6 +195,7 @@ codexscope monitor \
   --file-audit auto \
   --file-audit-max-events 100000 \
   --os-audit auto \
+  --os-audit-profile behavior \
   --os-audit-max-events 200000
 ```
 
@@ -206,7 +235,7 @@ codexscope monitor \
 ```text
 raw/os_audit.jsonl          有界、逐条解析后的系统调用 journal
 os_audit_summary.json       collector 状态、数量、解析错误和已知丢失
-manifest.json               请求模式、实际后端、范围、上限和最终状态
+manifest.json               请求模式、采集档位、实际后端、范围、上限和最终状态
 events.jsonl                source=os / action_type=os_syscall 的规范事件
 normalization_summary.json  syscall、进程、读写、网络和 gap 汇总
 enriched.json               工具窗口及 inotify 的非因果关联

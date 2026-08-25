@@ -1,0 +1,55 @@
+{
+  "snapshot_bytes": 94632026,
+  "event_counts": {
+    "PreToolUse": 15259,
+    "PostToolUse": 15020,
+    "UserPromptSubmit": 498,
+    "PermissionRequest": 471,
+    "Stop": 429,
+    "SubagentStop": 177,
+    "SessionStart": 158,
+    "SubagentStart": 122,
+    "PreCompact": 94,
+    "PostCompact": 91
+  },
+  "tool_counts": {
+    "Bash": 23227,
+    "apply_patch": 3044,
+    "view_image": 967,
+    "webrun": 891,
+    "collaborationsend_message": 838,
+    "update_plan": 526,
+    "collaborationwait_agent": 429,
+    "collaborationlist_agents": 282,
+    "collaborationspawn_agent": 250,
+    "collaborationfollowup_task": 130,
+    "mcp__openaiDeveloperDocs__search_openai_docs": 54,
+    "mcp__openaiDeveloperDocs__fetch_openai_doc": 42,
+    "image_genimagegen": 34,
+    "mcp__openaiDeveloperDocs__get_openapi_spec": 12,
+    "collaborationinterrupt_agent": 8,
+    "list_mcp_resource_templates": 8,
+    "list_mcp_resources": 8
+  },
+  "subagent_complete_pairs": 120,
+  "subagent_unmatched_starts": 2,
+  "subagent_unmatched_stops": 0,
+  "collaboration_tools": {
+    "collaborationfollowup_task": 130,
+    "collaborationinterrupt_agent": 8,
+    "collaborationlist_agents": 282,
+    "collaborationsend_message": 838,
+    "collaborationspawn_agent": 250,
+    "collaborationwait_agent": 429
+  },
+  "example_pair": {
+    "session_id": "019feebb-e2f1-7a21-a76a-d5499db0b071",
+    "agent_id": "019feecb-8a0e-7460-95a3-6e2788448939",
+    "agent_type": "default",
+    "start_time": "2026-08-11 11:09:07.984 CST",
+    "stop_time": "2026-08-11 15:13:10.086 CST",
+    "duration_ms": 14642102.259
+  },
+  "invalid_records": 0,
+  "scope_note": "跨多会话原始 Hook 日志快照；不等于单次产品运行指标"
+}

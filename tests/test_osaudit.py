@@ -133,6 +133,137 @@ def test_wall_timestamp_is_mapped_to_monotonic_event_time(tmp_path: Path) -> Non
     assert 1_500_000_000 < time.monotonic_ns() - int(row["monotonic_ns"]) < 2_500_000_000
 
 
+def test_at_relative_path_uses_annotated_dirfd_instead_of_workspace_cwd(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    external = tmp_path / "agent-cache"
+    external.mkdir()
+    collector = StraceAuditCollector(repo, tmp_path / "unused.jsonl")
+
+    external_row = collector._make_event(  # noqa: SLF001 - parser attribution regression
+        os.getpid(),
+        f"{time.time():.9f}",
+        "unlinkat",
+        f'10<{external}>, "plugin-creator", AT_REMOVEDIR',
+        "0",
+        "0.000001",
+    )
+    workspace_row = collector._make_event(  # noqa: SLF001 - parser attribution regression
+        os.getpid(),
+        f"{time.time():.9f}",
+        "unlinkat",
+        f'11<{repo}>, "scratch", AT_REMOVEDIR',
+        "0",
+        "0.000001",
+    )
+
+    assert external_row["path"] == os.fspath(external / "plugin-creator")
+    assert external_row["path_scope"] == "external"
+    assert workspace_row["path"] == "scratch"
+    assert workspace_row["path_scope"] == "workspace"
+
+
+def test_behavior_profile_filters_runtime_noise_without_calling_it_loss(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    collector = StraceAuditCollector(repo, tmp_path / "unused.jsonl", trace_profile="behavior")
+    base = {
+        "synthetic": False,
+        "pid": 101,
+        "category": "file",
+        "access": "read",
+        "syscall": "openat",
+        "success": True,
+        "errno": None,
+        "path": "/usr/lib/libc.so",
+        "path_scope": "external",
+        "endpoint": None,
+        "wall_time_ns": 1_000_000_000,
+        "monotonic_ns": 1_000_000_000,
+    }
+
+    assert collector._behavior_decision(base) == (False, "routine_external_read")  # noqa: SLF001
+    assert collector._behavior_decision(  # noqa: SLF001
+        {**base, "path": "src/main.py", "path_scope": "workspace"}
+    ) == (True, "workspace_or_sensitive_read")
+    assert collector._behavior_decision(  # noqa: SLF001
+        {
+            **base,
+            "category": "process",
+            "access": "execute",
+            "syscall": "execve",
+            "success": False,
+            "errno": "ENOENT",
+        }
+    ) == (False, "path_search_probe")
+    network = {
+        **base,
+        "category": "network",
+        "access": "send",
+        "syscall": "sendto",
+        "path": None,
+        "path_scope": None,
+        "endpoint": {"family": "AF_INET", "address": "192.0.2.1", "port": 443},
+    }
+    assert collector._behavior_decision(network) == (True, "network_endpoint_activity")  # noqa: SLF001
+    assert collector._behavior_decision(  # noqa: SLF001
+        {**network, "monotonic_ns": 1_500_000_000}
+    ) == (False, "repeated_behavior")
+    assert collector.stats.known_loss is False
+
+
+@requires_strace
+def test_real_behavior_profile_retains_actions_and_deduplicates_network(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "read-only.txt").write_text("source", encoding="utf-8")
+    output = tmp_path / "behavior.jsonl"
+    network_secret = "NETWORK_PAYLOAD_MUST_NOT_PERSIST_4c1b"
+    script = (
+        "import socket,subprocess;"
+        "open('read-only.txt','rb').read();"
+        "open('/etc/hosts','rb').read();"
+        "open('written.txt','wb').write(b'x');"
+        "s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);"
+        f"[s.sendto({network_secret!r}.encode(),('127.0.0.1',9)) for _ in range(3)];"
+        "subprocess.run(['/bin/true'],check=True)"
+    )
+
+    collector = StraceAuditCollector(repo, output, trace_profile="behavior").start()
+    process = subprocess.Popen(
+        collector.wrap_command([sys.executable, "-c", script]),
+        cwd=repo,
+        pass_fds=collector.pass_fds,
+    )
+    collector.after_spawn()
+    assert process.wait(timeout=10) == 0
+    stats = collector.close()
+    rows = _rows(output)
+
+    assert any(row["path"] == "read-only.txt" for row in rows)
+    assert any(row["path"] == "written.txt" for row in rows)
+    assert not any(row["path"] == "/etc/hosts" for row in rows)
+    assert any(row["syscall"] in {"execve", "execveat"} and row["success"] for row in rows)
+    loopback_sends = [
+        row
+        for row in rows
+        if row["syscall"] == "sendto"
+        and (row.get("endpoint") or {}).get("address") == "127.0.0.1"
+        and (row.get("endpoint") or {}).get("port") == 9
+    ]
+    assert len(loopback_sends) == 1
+    assert network_secret not in output.read_text(encoding="utf-8")
+    assert [row["seq"] for row in rows] == list(range(1, len(rows) + 1))
+    assert stats["observed_events"] > stats["events"]
+    assert stats["filtered_events"] == stats["observed_events"] - stats["events"]
+    assert stats["filtered_repeats"] >= 2
+    assert stats["known_loss"] is False
+
+
 def test_ipv6_endpoint_parser_keeps_address_and_port(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()

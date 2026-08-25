@@ -151,6 +151,10 @@ class RunLayout:
         return self.root / "raw" / "os_audit.jsonl"
 
     @property
+    def otel_trace_raw(self) -> Path:
+        return self.root / "raw" / "otel_trace.jsonl"
+
+    @property
     def function_trace_summary(self) -> Path:
         return self.root / "function_trace_summary.json"
 
@@ -161,6 +165,10 @@ class RunLayout:
     @property
     def os_audit_summary(self) -> Path:
         return self.root / "os_audit_summary.json"
+
+    @property
+    def otel_trace_summary(self) -> Path:
+        return self.root / "otel_trace_summary.json"
 
     @property
     def appserver_stderr(self) -> Path:

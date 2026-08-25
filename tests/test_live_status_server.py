@@ -18,11 +18,14 @@ from codexscope.status_cmd import main as status_main
 
 
 @contextmanager
-def _running_server(status_path: Path) -> Iterator[tuple[str, int]]:
+def _running_server(
+    status_path: Path, *, frontend: str = "token"
+) -> Iterator[tuple[str, int]]:
     server = create_live_status_server(
         status_path,
         host="127.0.0.1",
         port=0,
+        frontend=frontend,
         analysis_backend="local",
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -98,7 +101,9 @@ def _payload(total: int = 140) -> dict:
     }
 
 
-def test_live_server_exposes_only_dashboard_and_status_api(tmp_path: Path) -> None:
+def test_token_server_exposes_only_token_dashboard_and_status_api(
+    tmp_path: Path,
+) -> None:
     status_path = tmp_path / "live_status.json"
     status_path.write_text(json.dumps(_payload()), encoding="utf-8")
     (tmp_path / "secret.json").write_text('{"secret":true}', encoding="utf-8")
@@ -106,7 +111,7 @@ def test_live_server_exposes_only_dashboard_and_status_api(tmp_path: Path) -> No
     with _running_server(status_path) as endpoint:
         status, headers, body = _request(endpoint, "GET", "/")
         assert status == 302
-        assert headers["Location"] == "/showcase"
+        assert headers["Location"] == "/live"
         assert body == b""
 
         status, headers, body = _request(endpoint, "GET", "/live")
@@ -136,6 +141,41 @@ def test_live_server_exposes_only_dashboard_and_status_api(tmp_path: Path) -> No
         assert "const POLL_MS = 250" in html
         assert "run-live" not in html
 
+        assert _request(endpoint, "GET", "/showcase")[0] == 404
+        assert _request(endpoint, "GET", "/api/live-security")[0] == 404
+
+        status, headers, body = _request(endpoint, "GET", "/api/live-status")
+        assert status == 200
+        assert headers["Content-Type"] == "application/json; charset=utf-8"
+        assert json.loads(body)["run_id"] == "run-live"
+
+        status, headers, body = _request(endpoint, "HEAD", "/api/live-status")
+        assert status == 200
+        assert int(headers["Content-Length"]) > 0
+        assert body == b""
+
+        for private_path in (
+            "/secret.json",
+            "/live_status.json",
+            "/../secret.json",
+            "/%2e%2e/secret.json",
+        ):
+            status, _, _ = _request(endpoint, "GET", private_path)
+            assert status == 404, private_path
+
+
+def test_lingmou_server_exposes_only_behavior_dashboard_and_security_api(
+    tmp_path: Path,
+) -> None:
+    status_path = tmp_path / "live_status.json"
+    status_path.write_text(json.dumps(_payload()), encoding="utf-8")
+
+    with _running_server(status_path, frontend="lingmou") as endpoint:
+        status, headers, body = _request(endpoint, "GET", "/")
+        assert status == 302
+        assert headers["Location"] == "/showcase"
+        assert body == b""
+
         status, headers, body = _request(endpoint, "GET", "/showcase")
         assert status == 200
         assert headers["Content-Type"] == "text/html; charset=utf-8"
@@ -156,30 +196,14 @@ def test_live_server_exposes_only_dashboard_and_status_api(tmp_path: Path) -> No
         assert "payload.policy?.rules" not in html
         assert 'const API = "/api/live-security"' in html
 
-        status, headers, body = _request(endpoint, "GET", "/api/live-status")
-        assert status == 200
-        assert headers["Content-Type"] == "application/json; charset=utf-8"
-        assert json.loads(body)["run_id"] == "run-live"
-
         status, _, body = _request(endpoint, "GET", "/api/live-security")
         assert status == 200
         security = json.loads(body)
         assert security["analysis"]["schema_version"] == "lingmou.live-analysis.v1"
         assert security["analysis"]["runtime"]["status"] == "running"
 
-        status, headers, body = _request(endpoint, "HEAD", "/api/live-status")
-        assert status == 200
-        assert int(headers["Content-Length"]) > 0
-        assert body == b""
-
-        for private_path in (
-            "/secret.json",
-            "/live_status.json",
-            "/../secret.json",
-            "/%2e%2e/secret.json",
-        ):
-            status, _, _ = _request(endpoint, "GET", private_path)
-            assert status == 404, private_path
+        assert _request(endpoint, "GET", "/live")[0] == 404
+        assert _request(endpoint, "GET", "/api/live-status")[0] == 404
 
 
 def test_live_api_reads_each_atomic_status_update(tmp_path: Path) -> None:
@@ -243,6 +267,8 @@ def test_status_web_cli_dispatches_to_dashboard_server(
             "--port",
             "9123",
             "--open-browser",
+            "--frontend",
+            "token",
         ]
     ) == 0
     assert calls == [
@@ -252,6 +278,7 @@ def test_status_web_cli_dispatches_to_dashboard_server(
                 "host": "0.0.0.0",
                 "port": 9123,
                 "open_browser": True,
+                "frontend": "token",
                 "analysis_backend": "codex",
                 "analysis_codex_bin": "codex",
                 "analysis_model": None,

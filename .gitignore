@@ -14,3 +14,9 @@ comparisons/
 /pytest-of-*/
 /test_*.log
 /artifacts/
+web/node_modules/
+web/*.tsbuildinfo
+desktop/node_modules/
+desktop/out/
+desktop/build/
+desktop/dist/backend/

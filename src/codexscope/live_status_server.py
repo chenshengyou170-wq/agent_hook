@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import importlib.resources
 import json
 import os
@@ -9,9 +10,10 @@ import webbrowser
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import unquote, urlsplit
 
+from . import __version__
 from .codex_analysis import CodexAnalysisError, CodexExecAnalysisBackend
 from .live_analysis import LiveAnalysisCoordinator
 from .live_security import build_live_security_payload
@@ -19,6 +21,7 @@ from .live_security import build_live_security_payload
 DEFAULT_LIVE_HOST = "127.0.0.1"
 DEFAULT_LIVE_PORT = 8765
 _MAX_STATUS_BYTES = 8 * 1024 * 1024
+Frontend = Literal["token", "lingmou"]
 
 
 class LiveStatusServerError(ValueError):
@@ -120,12 +123,14 @@ class _LiveStatusRequestHandler(BaseHTTPRequestHandler):
         status_path: Path,
         dashboard: bytes,
         showcase: bytes,
-        analysis_coordinator: LiveAnalysisCoordinator,
+        frontend: Frontend,
+        analysis_coordinator: LiveAnalysisCoordinator | None,
         **kwargs,
     ) -> None:
         self._status_path = status_path
         self._dashboard = dashboard
         self._showcase = showcase
+        self._frontend = frontend
         self._analysis_coordinator = analysis_coordinator
         super().__init__(*args, **kwargs)
 
@@ -199,12 +204,17 @@ class _LiveStatusRequestHandler(BaseHTTPRequestHandler):
 
         if path == "/":
             self.send_response(302)
-            self.send_header("Location", "/showcase")
+            self.send_header(
+                "Location", "/live" if self._frontend == "token" else "/showcase"
+            )
             self._security_headers()
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
         if path in {"/live", "/live.html"}:
+            if self._frontend != "token":
+                self._send_json(404, {"error": "not found"}, send_body=send_body)
+                return
             self._send_bytes(
                 200,
                 "text/html; charset=utf-8",
@@ -213,6 +223,9 @@ class _LiveStatusRequestHandler(BaseHTTPRequestHandler):
             )
             return
         if path in {"/showcase", "/showcase.html"}:
+            if self._frontend != "lingmou":
+                self._send_json(404, {"error": "not found"}, send_body=send_body)
+                return
             try:
                 initial = _load_live_security_payload(
                     self._status_path,
@@ -230,14 +243,22 @@ class _LiveStatusRequestHandler(BaseHTTPRequestHandler):
             self._send_bytes(
                 200,
                 "text/html; charset=utf-8",
-                self._showcase.replace(
+                self._showcase
+                .replace(
                     b"__CODEXSCOPE_LIVE_SECURITY_DATA__",
                     embedded,
+                )
+                .replace(
+                    b"__CODEXSCOPE_VERSION__",
+                    html.escape(__version__, quote=True).encode("utf-8"),
                 ),
                 send_body=send_body,
             )
             return
         if path == "/api/live-status":
+            if self._frontend != "token":
+                self._send_json(404, {"error": "not found"}, send_body=send_body)
+                return
             try:
                 payload = _load_status_payload(self._status_path)
             except LiveStatusServerError as exc:
@@ -250,6 +271,9 @@ class _LiveStatusRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, payload, send_body=send_body)
             return
         if path == "/api/live-security":
+            if self._frontend != "lingmou":
+                self._send_json(404, {"error": "not found"}, send_body=send_body)
+                return
             try:
                 payload = _load_live_security_payload(
                     self._status_path,
@@ -279,9 +303,11 @@ class _ThreadingLiveStatusServer(ThreadingHTTPServer):
         handler,
         *,
         status_path: Path,
-        analysis_coordinator: LiveAnalysisCoordinator,
+        frontend: Frontend,
+        analysis_coordinator: LiveAnalysisCoordinator | None,
     ) -> None:
         self.status_path = status_path
+        self.frontend = frontend
         self.analysis_coordinator = analysis_coordinator
         self._analysis_stop = threading.Event()
         self._analysis_thread: threading.Thread | None = None
@@ -291,6 +317,8 @@ class _ThreadingLiveStatusServer(ThreadingHTTPServer):
     def start_analysis_watcher(self) -> None:
         """Analyze new status revisions even when no browser tab is open."""
 
+        if self.frontend != "lingmou" or self.analysis_coordinator is None:
+            return
         if self._analysis_thread is not None:
             return
 
@@ -319,7 +347,8 @@ class _ThreadingLiveStatusServer(ThreadingHTTPServer):
         self._analysis_stop.set()
         if self._analysis_thread is not None:
             self._analysis_thread.join(timeout=2.0)
-        self.analysis_coordinator.close()
+        if self.analysis_coordinator is not None:
+            self.analysis_coordinator.close()
         super().server_close()
 
 
@@ -328,16 +357,19 @@ def create_live_status_server(
     *,
     host: str = DEFAULT_LIVE_HOST,
     port: int = DEFAULT_LIVE_PORT,
+    frontend: Frontend = "lingmou",
     analysis_backend: str = "codex",
     analysis_codex_bin: str = "codex",
     analysis_model: str | None = None,
     analysis_timeout_seconds: float = 90.0,
     analysis_min_interval_seconds: float = 1.5,
 ) -> ThreadingHTTPServer:
-    """Create a server exposing only the dashboard and sanitized status JSON."""
+    """Create one isolated frontend and its corresponding sanitized API."""
 
     if not 0 <= port <= 65_535:
         raise LiveStatusServerError("port must be between 0 and 65535")
+    if frontend not in {"token", "lingmou"}:
+        raise LiveStatusServerError("frontend must be token or lingmou")
     if analysis_backend not in {"codex", "local"}:
         raise LiveStatusServerError("analysis backend must be codex or local")
     if analysis_timeout_seconds <= 0:
@@ -345,8 +377,8 @@ def create_live_status_server(
     if analysis_min_interval_seconds < 0:
         raise LiveStatusServerError("analysis minimum interval cannot be negative")
     resolved = _resolved_status_path(status_path)
-    dashboard = _dashboard_bytes()
-    showcase = _showcase_bytes()
+    dashboard = _dashboard_bytes() if frontend == "token" else b""
+    showcase = _showcase_bytes() if frontend == "lingmou" else b""
     try:
         backend = (
             CodexExecAnalysisBackend(
@@ -354,20 +386,25 @@ def create_live_status_server(
                 model=analysis_model,
                 timeout_seconds=analysis_timeout_seconds,
             )
-            if analysis_backend == "codex"
+            if frontend == "lingmou" and analysis_backend == "codex"
             else None
         )
     except (CodexAnalysisError, OSError, ValueError) as exc:
         raise LiveStatusServerError(f"cannot start Codex analysis backend: {exc}") from exc
-    coordinator = LiveAnalysisCoordinator(
-        backend=backend,
-        min_backend_interval_seconds=analysis_min_interval_seconds,
+    coordinator = (
+        LiveAnalysisCoordinator(
+            backend=backend,
+            min_backend_interval_seconds=analysis_min_interval_seconds,
+        )
+        if frontend == "lingmou"
+        else None
     )
     handler = partial(
         _LiveStatusRequestHandler,
         status_path=resolved,
         dashboard=dashboard,
         showcase=showcase,
+        frontend=frontend,
         analysis_coordinator=coordinator,
     )
     try:
@@ -375,10 +412,12 @@ def create_live_status_server(
             (host, port),
             handler,
             status_path=resolved,
+            frontend=frontend,
             analysis_coordinator=coordinator,
         )
     except OSError as exc:
-        coordinator.close()
+        if coordinator is not None:
+            coordinator.close()
         raise LiveStatusServerError(f"cannot listen on {host}:{port}: {exc}") from exc
 
 
@@ -394,41 +433,48 @@ def serve_live_status(
     host: str = DEFAULT_LIVE_HOST,
     port: int = DEFAULT_LIVE_PORT,
     open_browser: bool = False,
+    frontend: Frontend = "lingmou",
     analysis_backend: str = "codex",
     analysis_codex_bin: str = "codex",
     analysis_model: str | None = None,
     analysis_timeout_seconds: float = 90.0,
     analysis_min_interval_seconds: float = 1.5,
 ) -> None:
-    """Serve the live behavior dashboard until interrupted."""
+    """Serve exactly one of the Token or Lingmou frontends until interrupted."""
 
     server = create_live_status_server(
         status_path,
         host=host,
         port=port,
+        frontend=frontend,
         analysis_backend=analysis_backend,
         analysis_codex_bin=analysis_codex_bin,
         analysis_model=analysis_model,
         analysis_timeout_seconds=analysis_timeout_seconds,
         analysis_min_interval_seconds=analysis_min_interval_seconds,
     )
-    if isinstance(server, _ThreadingLiveStatusServer):
+    if isinstance(server, _ThreadingLiveStatusServer) and frontend == "lingmou":
         server.start_analysis_watcher()
     actual_port = int(server.server_address[1])
     display_host = "127.0.0.1" if host in {"0.0.0.0", "::", ""} else host
-    url = f"http://{_url_host(display_host)}:{actual_port}/showcase"
-    print(f"CodexScope live behavior: {url}")
-    print("Refresh: 500 ms | tools from Codex app-server | syscalls from linux_strace")
-    backend_label = (
-        f"Codex CLI ({analysis_model or 'CLI default model'})"
-        if analysis_backend == "codex"
-        else "local policy engine (instant analysis)"
-    )
-    print(f"Analysis backend: {backend_label}")
-    print(
-        "Analysis agents: 4 | behavior prediction | vulnerability | "
-        "dangerous behavior | overall"
-    )
+    page = "/live" if frontend == "token" else "/showcase"
+    url = f"http://{_url_host(display_host)}:{actual_port}{page}"
+    if frontend == "token":
+        print(f"CodexScope live Token: {url}")
+        print("Refresh: 250 ms | token usage and request diagnostics")
+    else:
+        print(f"CodexScope live behavior: {url}")
+        print("Refresh: 500 ms | tools from Codex app-server | syscalls from linux_strace")
+        backend_label = (
+            f"Codex CLI ({analysis_model or 'CLI default model'})"
+            if analysis_backend == "codex"
+            else "local policy engine (instant analysis)"
+        )
+        print(f"Analysis backend: {backend_label}")
+        print(
+            "Analysis agents: 4 | behavior prediction | vulnerability | "
+            "dangerous behavior | overall"
+        )
     if host in {"0.0.0.0", "::", ""}:
         print(
             "Warning: no authentication or TLS; expose this only on a trusted network."

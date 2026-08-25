@@ -1,0 +1,10 @@
+Verification date: 2026-08-11
+Working tree: intentionally dirty; user changes preserved
+
+Full regression
+$ .venv/bin/python -m pytest -q
+294 passed, 3 skipped in 24.54s
+
+Focused evidence-path regression
+$ .venv/bin/python -m pytest -q tests/test_core.py tests/test_osaudit.py tests/test_os_audit_pipeline.py tests/test_file_audit_pipeline.py tests/test_hooks.py tests/test_normalize_render.py tests/test_security_policy.py tests/test_local_policies.py tests/test_live_security.py
+80 passed in 1.40s

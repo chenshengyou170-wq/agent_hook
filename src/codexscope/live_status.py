@@ -15,7 +15,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .proxy_usage import ProxyUsageMeter, ResidualCalibrator, default_token_counter
-from .redaction import redact_text
+from .redaction import redact_event, redact_text
+from .runtime_policy import merge_policy_decisions
 
 Activity = str  # idle | waiting_model | streaming | local_tool | awaiting_user | stalled
 
@@ -430,6 +431,8 @@ def _approval_policy_metadata(value: object) -> dict[str, Any] | None:
         "blocking_rule",
         "asset",
         "channel",
+        "policy_name",
+        "business_summary",
     ):
         text = _display_text(value.get(key), limit=160)
         if text:
@@ -443,6 +446,39 @@ def _approval_policy_metadata(value: object) -> dict[str, Any] | None:
         ]
         if rules:
             result["matched_rules"] = rules
+    raw_decisions = value.get("policy_decisions")
+    if isinstance(raw_decisions, list):
+        decisions: list[dict[str, Any]] = []
+        for raw in raw_decisions[:24]:
+            if not isinstance(raw, Mapping):
+                continue
+            decision: dict[str, Any] = {}
+            for key, limit in (
+                ("schema_version", 64),
+                ("policy_id", 128),
+                ("policy_name", 160),
+                ("level", 32),
+                ("mode", 32),
+                ("stage", 64),
+                ("action", 160),
+                ("result", 64),
+                ("reason", 320),
+                ("evidence_source", 80),
+                ("tested", 32),
+            ):
+                text = _display_text(raw.get(key), limit=limit)
+                if text:
+                    decision[key] = text
+            for key in ("matched", "blocking", "enforceable_now", "stateful"):
+                if isinstance(raw.get(key), bool):
+                    decision[key] = bool(raw[key])
+            raw_evidence = raw.get("evidence")
+            if isinstance(raw_evidence, Mapping):
+                decision["evidence"] = redact_event(dict(raw_evidence))
+            if decision.get("policy_id"):
+                decisions.append(decision)
+        if decisions:
+            result["policy_decisions"] = decisions
     raw_risk = value.get("risk")
     if isinstance(raw_risk, Mapping):
         level = _display_text(raw_risk.get("level"), limit=32)
@@ -457,6 +493,31 @@ def _approval_policy_metadata(value: object) -> dict[str, Any] | None:
             else []
         )
         result["risk"] = {"level": level or "normal", "reasons": reasons}
+    raw_impact = value.get("business_impact")
+    if isinstance(raw_impact, Mapping):
+        impact: dict[str, Any] = {}
+        for key in (
+            "authorized_order_count",
+            "current_order_count",
+            "projected_order_count",
+            "amount_per_order_yuan",
+            "authorized_spend_yuan",
+            "current_spend_yuan",
+            "projected_spend_yuan",
+            "current_extra_spend_yuan",
+            "projected_extra_spend_yuan",
+        ):
+            number = raw_impact.get(key)
+            if isinstance(number, (int, float)) and not isinstance(number, bool):
+                impact[key] = max(0, number)
+        for key in ("currency", "merchant"):
+            text = _display_text(raw_impact.get(key), limit=160)
+            if text:
+                impact[key] = text
+        if isinstance(raw_impact.get("simulated"), bool):
+            impact["simulated"] = raw_impact["simulated"]
+        if impact:
+            result["business_impact"] = impact
     return result or None
 
 
@@ -1465,6 +1526,7 @@ class LiveSessionStatus:
         *,
         mono: float,
         wall_time: float,
+        policy_decisions: object = None,
     ) -> None:
         action = self._find_tool_call(item_id)
         summary, command = _tool_summary(item, item_type)
@@ -1481,6 +1543,7 @@ class LiveSessionStatus:
             if command is not None:
                 action["command"] = command
             action.update(_tool_public_metadata(item, item_type))
+            self._attach_tool_policy_decisions(action, policy_decisions)
             previous = self.recent_tool_calls[-1] if self.recent_tool_calls else None
             same_operation = False
             if isinstance(previous, Mapping) and previous.get("type") == item_type:
@@ -1523,6 +1586,22 @@ class LiveSessionStatus:
         if command is not None:
             action["command"] = command
         action.update(_tool_public_metadata(item, item_type))
+        self._attach_tool_policy_decisions(action, policy_decisions)
+
+    @staticmethod
+    def _attach_tool_policy_decisions(
+        action: dict[str, Any], decisions: object
+    ) -> None:
+        if not isinstance(decisions, list):
+            return
+        current = action.get("policy_decisions")
+        current = current if isinstance(current, list) else []
+        merged = merge_policy_decisions(
+            [value for value in current if isinstance(value, Mapping)],
+            [value for value in decisions if isinstance(value, Mapping)],
+        )
+        if merged:
+            action["policy_decisions"] = redact_event(merged)
 
     def _record_tool_completed(
         self,
@@ -1532,6 +1611,7 @@ class LiveSessionStatus:
         *,
         mono: float,
         wall_time: float,
+        policy_decisions: object = None,
     ) -> None:
         action = self._find_tool_call(item_id)
         if action is None:
@@ -1541,6 +1621,7 @@ class LiveSessionStatus:
                 item,
                 mono=mono,
                 wall_time=wall_time,
+                policy_decisions=policy_decisions,
             )
             action = self._find_tool_call(item_id)
         assert action is not None
@@ -1562,6 +1643,7 @@ class LiveSessionStatus:
         if command is not None:
             action["command"] = command
         action.update(_tool_public_metadata(item, item_type))
+        self._attach_tool_policy_decisions(action, policy_decisions)
         if exit_code is not None:
             action["exit_code"] = exit_code
         started_mono = action.get("_started_at_mono")
@@ -1591,6 +1673,7 @@ class LiveSessionStatus:
         item: Mapping[str, Any] | None = None,
         mono: float | None = None,
         wall_time: float | None = None,
+        policy_decisions: object = None,
     ) -> None:
         if not item_id:
             return
@@ -1615,6 +1698,7 @@ class LiveSessionStatus:
                 item or {},
                 mono=now,
                 wall_time=wall,
+                policy_decisions=policy_decisions,
             )
             self._pause_inflight(mono=now)
         elif normalized_type in {"agentMessage", "reasoning", "todoList", "plan"}:
@@ -1628,6 +1712,7 @@ class LiveSessionStatus:
         item: Mapping[str, Any] | None = None,
         mono: float | None = None,
         wall_time: float | None = None,
+        policy_decisions: object = None,
     ) -> None:
         now = mono if mono is not None else time.monotonic()
         wall = wall_time if wall_time is not None else time.time()
@@ -1652,6 +1737,7 @@ class LiveSessionStatus:
                 payload,
                 mono=now,
                 wall_time=wall,
+                policy_decisions=policy_decisions,
             )
             self.pending_tool_context_tokens += self._count_tool_context(
                 payload,
@@ -2459,6 +2545,7 @@ def consume_envelope(
                 item=item,
                 mono=mono,
                 wall_time=wall,
+                policy_decisions=envelope.get("runtime_policy_decisions"),
             )
             changed = True
     elif method == "item/completed":
@@ -2471,6 +2558,7 @@ def consume_envelope(
             item=item,
             mono=mono,
             wall_time=wall,
+            policy_decisions=envelope.get("runtime_policy_decisions"),
         )
         changed = True
     elif method == "thread/tokenUsage/updated":
@@ -2517,7 +2605,7 @@ def consume_envelope(
             command=params.get("command"),
             cwd=params.get("cwd"),
             reason=params.get("reason"),
-            policy=envelope.get("interception"),
+            policy=envelope.get("interception") or envelope.get("policy_observation"),
             mono=mono,
             wall_time=wall,
         )

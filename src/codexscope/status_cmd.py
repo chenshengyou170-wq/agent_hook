@@ -164,6 +164,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="open the dashboard in the default browser (implies --web)",
     )
     parser.add_argument(
+        "--frontend",
+        choices=("token", "lingmou"),
+        default="lingmou",
+        help=(
+            "serve one isolated frontend: token opens the live Token page; "
+            "lingmou opens the behavior page (default: lingmou)"
+        ),
+    )
+    parser.add_argument(
         "--analysis-backend",
         choices=("codex", "local"),
         default="codex",
@@ -219,6 +228,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 host=args.host,
                 port=args.port,
                 open_browser=args.open_browser,
+                frontend=args.frontend,
                 analysis_backend=args.analysis_backend,
                 analysis_codex_bin=args.analysis_codex_bin,
                 analysis_model=args.analysis_model,

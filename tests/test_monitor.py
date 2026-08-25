@@ -19,6 +19,7 @@ import codexscope.monitor as monitor_module
 from codexscope.cli import _parser
 from codexscope.environment import capture_transform
 from codexscope.monitor import (
+    LINGMOU_SECURITY_PATH_ENV,
     GatewayRecorder,
     InteractiveState,
     MonitorError,
@@ -29,6 +30,7 @@ from codexscope.monitor import (
     _resolve_codex_bin,
     active_monitor_path,
     attach_command,
+    attach_environment,
     default_run_dir,
     monitor_codex,
     read_active_monitor,
@@ -155,6 +157,8 @@ def test_monitor_cli_is_convenient_and_attach_keeps_codex_arguments() -> None:
     assert monitor.file_audit_max_events == 100_000
     assert monitor.os_audit == "off"
     assert monitor.os_audit_max_events == 200_000
+    assert monitor.harness_telemetry == "off"
+    assert monitor.harness_telemetry_max_events == 100_000
     assert monitor.capture_surfaced_reasoning is False
     assert monitor.request_token_tap_upstream is None
 
@@ -169,6 +173,10 @@ def test_monitor_cli_is_convenient_and_attach_keeps_codex_arguments() -> None:
             "strace",
             "--os-audit-max-events",
             "456",
+            "--harness-telemetry",
+            "otel",
+            "--harness-telemetry-max-events",
+            "789",
             "--capture-surfaced-reasoning",
             "--request-token-tap-upstream",
             "https://chatgpt.com/backend-api/codex",
@@ -178,6 +186,8 @@ def test_monitor_cli_is_convenient_and_attach_keeps_codex_arguments() -> None:
     assert audited.file_audit_max_events == 123
     assert audited.os_audit == "strace"
     assert audited.os_audit_max_events == 456
+    assert audited.harness_telemetry == "otel"
+    assert audited.harness_telemetry_max_events == 789
     assert audited.capture_surfaced_reasoning is True
     assert (
         audited.request_token_tap_upstream
@@ -314,6 +324,67 @@ def test_monitor_request_token_tap_is_opt_in_and_configures_codex(
     assert manifest["request_token_tap"]["request_body_persistence"] is False
 
 
+def test_monitor_harness_telemetry_is_opt_in_and_trace_safe(
+    monkeypatch, tmp_path: Path
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    run_dir = tmp_path / "run"
+    executable = tmp_path / "fake-codex"
+    executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    executable.chmod(0o700)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
+    _patch_idle_monitor_transport(monkeypatch)
+    original_spawn = monitor_module.asyncio.create_subprocess_exec
+    spawn_calls: list[tuple[object, ...]] = []
+
+    async def capture_spawn(*args, **kwargs):
+        spawn_calls.append(args)
+        return await original_spawn(*args, **kwargs)
+
+    monkeypatch.setattr(
+        monitor_module.asyncio, "create_subprocess_exec", capture_spawn
+    )
+
+    async def exercise() -> Path:
+        stop = asyncio.Event()
+        task = asyncio.create_task(
+            monitor_codex(
+                repo=repo,
+                run_dir=run_dir,
+                codex_bin=str(executable),
+                capture_schema=False,
+                harness_telemetry="otel",
+                harness_telemetry_max_events=321,
+                frontend_socket=tmp_path / "frontend.sock",
+                external_stop=stop,
+            )
+        )
+        await _wait_for_manifest_status(run_dir / "manifest.json", "running")
+        stop.set()
+        return await asyncio.wait_for(task, timeout=3)
+
+    assert asyncio.run(exercise()) == run_dir.resolve()
+    command = tuple(str(value) for value in spawn_calls[0])
+    assert 'otel.log_user_prompt=false' in command
+    assert 'otel.exporter="none"' in command
+    assert 'otel.metrics_exporter="none"' in command
+    trace_override = next(
+        value for value in command if value.startswith("otel.trace_exporter=")
+    )
+    assert "http://127.0.0.1:" in trace_override
+    assert trace_override.endswith('/v1/traces",protocol="json"}}')
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    telemetry = manifest["harness_telemetry"]
+    assert telemetry["status"] == "completed"
+    assert telemetry["enabled"] is True
+    assert telemetry["content_capture"] is False
+    assert telemetry["collector"]["max_events"] == 321
+    assert telemetry["collector"]["persisted_records"] == 0
+    assert (run_dir / "raw" / "otel_trace.jsonl").exists()
+    assert (run_dir / "otel_trace_summary.json").exists()
+
+
 def test_monitor_cli_startup_failure_never_reprocesses_existing_trace(
     monkeypatch, tmp_path: Path, capsys
 ) -> None:
@@ -362,6 +433,7 @@ def test_active_registry_and_attach_command(monkeypatch, tmp_path: Path) -> None
             "pid": os.getpid(),
             "endpoint": f"unix://{endpoint_path}",
             "repo": "/workspace/demo",
+            "lingmou_security_path": "/private/run/live_security.json",
             "codex_bin": "/opt/bin/codex",
         }
         atomic_json_dump(active_monitor_path(), registry)
@@ -377,6 +449,16 @@ def test_active_registry_and_attach_command(monkeypatch, tmp_path: Path) -> None
             "--model",
             "test-model",
         ]
+        assert attach_environment(
+            loaded,
+            {
+                "KEEP": "yes",
+                LINGMOU_SECURITY_PATH_ENV: "/stale/run/live_security.json",
+            },
+        ) == {
+            "KEEP": "yes",
+            LINGMOU_SECURITY_PATH_ENV: "/private/run/live_security.json",
+        }
     finally:
         os.close(owner)
         listener.close()
@@ -814,6 +896,11 @@ def test_monitor_persists_inflight_estimate_then_reconciles_exact_usage(
     assert exact["inflight_token_estimate"]["reconciliation_count"] == 1
     assert exact["token_usage"]["total"]["total_tokens"] == 120
     assert exact["status_line"] == "tokens: 120  (in 100 / out 20)"
+    security = json.loads(
+        (run_dir / "live_security.json").read_text(encoding="utf-8")
+    )
+    assert security["schema_version"] == "codexscope.live-security.v1"
+    assert security["run_id"] == exact["run_id"]
 
 
 def test_formal_live_token_scenario_reaches_browser_api_with_all_checks(
@@ -867,6 +954,7 @@ def test_formal_live_token_scenario_reaches_browser_api_with_all_checks(
                 run_dir / "live_status.json",
                 host="127.0.0.1",
                 port=0,
+                frontend="token",
                 analysis_backend="local",
             )
             web_thread = threading.Thread(
@@ -950,13 +1038,15 @@ def test_os_audit_wraps_appserver_and_stops_its_process_group(
     instances: list[object] = []
 
     class FakeCollector:
-        def __init__(self, repo_arg, output, *, max_events) -> None:
+        def __init__(self, repo_arg, output, *, max_events, trace_profile) -> None:
             self.repo = repo_arg
             self.output = output
             self.max_events = max_events
+            self.trace_profile = trace_profile
             self.pass_fds = (71, 72)
             self.after_spawn_called = False
             self.closed = False
+            self.running = True
             instances.append(self)
 
         def start(self):
@@ -969,8 +1059,7 @@ def test_os_audit_wraps_appserver_and_stops_its_process_group(
         def after_spawn(self) -> None:
             self.after_spawn_called = True
 
-        def close(self):
-            self.closed = True
+        def stats_dict(self):
             return {
                 "backend": "linux_strace",
                 "events": 7,
@@ -981,6 +1070,11 @@ def test_os_audit_wraps_appserver_and_stops_its_process_group(
                 "limit_reached": False,
                 "known_loss": False,
             }
+
+        def close(self):
+            self.closed = True
+            self.running = False
+            return self.stats_dict()
 
     class GroupProcess:
         def __init__(self) -> None:
@@ -1014,6 +1108,7 @@ def test_os_audit_wraps_appserver_and_stops_its_process_group(
     monkeypatch.setattr(monitor_module.asyncio, "create_subprocess_exec", fake_spawn)
     monkeypatch.setattr(monitor_module.os, "killpg", fake_killpg)
     monkeypatch.setattr(monitor_module, "_PROCESS_STOP_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(monitor_module, "_OS_AUDIT_MANIFEST_HEARTBEAT_SECONDS", 0.01)
 
     async def exercise() -> Path:
         stop = asyncio.Event()
@@ -1031,6 +1126,13 @@ def test_os_audit_wraps_appserver_and_stops_its_process_group(
             )
         )
         await _wait_for_manifest_status(run_dir / "manifest.json", "running")
+        for _ in range(100):
+            current = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+            if current["os_audit"].get("collector", {}).get("events") == 7:
+                break
+            await asyncio.sleep(0.01)
+        else:
+            raise AssertionError("running OS-audit stats were not persisted")
         stop.set()
         return await asyncio.wait_for(task, timeout=3)
 
@@ -1039,6 +1141,7 @@ def test_os_audit_wraps_appserver_and_stops_its_process_group(
     assert collector.repo == repo.resolve()
     assert collector.output == run_dir / "raw" / "os_audit.jsonl"
     assert collector.max_events == 321
+    assert collector.trace_profile == "behavior"
     assert collector.after_spawn_called is True
     assert collector.closed is True
     args, kwargs = spawn_calls[0]
@@ -1054,6 +1157,9 @@ def test_os_audit_wraps_appserver_and_stops_its_process_group(
     assert manifest["os_audit"]["status"] == "completed"
     assert manifest["os_audit"]["process_identity"] is True
     assert manifest["os_audit"]["scope"] == "appserver_descendant_process_tree"
+    assert manifest["os_audit"]["trace_profile"] == "behavior"
+    assert manifest["os_audit"]["intentional_filtering"] is True
+    assert manifest["os_audit"]["collector"]["events"] == 7
     assert manifest["reasoning_capture"]["surfaced_reasoning_only"] is True
     assert manifest["reasoning_capture"]["hidden_chain_of_thought"] is False
 

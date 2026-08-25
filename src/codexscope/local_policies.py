@@ -9,6 +9,7 @@ from typing import Any, Mapping
 
 _LEVEL_RANK = {"normal": 0, "notice": 1, "warning": 2, "high": 3, "critical": 4}
 _SCHEMA_VERSION = "lingmou.policy-catalog.v1"
+_POLICY_MODES = {"observe", "review", "deny"}
 
 
 @lru_cache(maxsize=1)
@@ -37,12 +38,21 @@ def load_local_policies() -> tuple[dict[str, Any], ...]:
         name = str(raw.get("name") or "").strip()
         level = str(raw.get("risk_level") or "warning").strip().lower()
         action = str(raw.get("action") or "记录").strip()
+        mode = str(raw.get("mode") or "observe").strip().lower()
+        stage = str(raw.get("stage") or "runtime_observation").strip()
+        evidence_source = str(
+            raw.get("evidence_source") or "runtime_event"
+        ).strip()
+        tested = str(raw.get("tested") or "unverified").strip().lower()
         match = raw.get("match")
         if (
             not policy_id
             or policy_id in seen
             or not name
             or level not in _LEVEL_RANK
+            or mode not in _POLICY_MODES
+            or not stage
+            or not evidence_source
             or not isinstance(match, dict)
         ):
             continue
@@ -53,6 +63,12 @@ def load_local_policies() -> tuple[dict[str, Any], ...]:
                 "name": name[:160],
                 "risk_level": level,
                 "action": action[:160],
+                "mode": mode,
+                "stage": stage[:64],
+                "evidence_source": evidence_source[:80],
+                "enforceable_now": bool(raw.get("enforceable_now")),
+                "stateful": bool(raw.get("stateful")),
+                "tested": tested[:32],
                 "match": match,
             }
         )
@@ -66,13 +82,17 @@ def _event_haystack(event: Mapping[str, Any]) -> str:
     technical = technical if isinstance(technical, Mapping) else {}
     reasons = risk.get("reasons")
     reasons = reasons if isinstance(reasons, list) else []
+    matched_rules = technical.get("matched_rules")
+    matched_rules = matched_rules if isinstance(matched_rules, list) else []
     values = [
         event.get("kind"),
         event.get("action"),
         event.get("detail"),
         event.get("target"),
         technical.get("syscall"),
+        technical.get("policy_id"),
         technical.get("blocking_rule"),
+        *matched_rules,
         *reasons,
     ]
     return " ".join(str(value) for value in values if value is not None).casefold()
@@ -118,6 +138,12 @@ def match_local_policies(event: Mapping[str, Any]) -> list[dict[str, str]]:
             "level": str(policy["risk_level"]),
             "action": str(policy["action"]),
             "origin": "local",
+            "mode": str(policy["mode"]),
+            "stage": str(policy["stage"]),
+            "evidence_source": str(policy["evidence_source"]),
+            "enforceable_now": str(bool(policy["enforceable_now"])).lower(),
+            "stateful": str(bool(policy["stateful"])).lower(),
+            "tested": str(policy["tested"]),
         }
         for policy in load_local_policies()
         if _matches(event, policy)

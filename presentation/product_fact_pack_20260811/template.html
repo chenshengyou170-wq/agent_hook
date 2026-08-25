@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>灵眸 · 当前产品事实证据包</title>
+  <style>
+    :root {
+      --bg: #f2f5fa;
+      --panel: #ffffff;
+      --ink: #162237;
+      --muted: #6f7f99;
+      --line: #dbe3ee;
+      --blue: #315eea;
+      --blue-soft: #edf2ff;
+      --green: #07865f;
+      --green-soft: #e8f7f1;
+      --amber: #a86300;
+      --amber-soft: #fff4d9;
+      --red: #bd2d25;
+      --red-soft: #fff0ef;
+      --purple: #7047c7;
+      --purple-soft: #f3edff;
+      --shadow: 0 10px 30px rgba(28, 48, 80, .07);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 1440px; min-height: 1000px; margin: 0; overflow: hidden; }
+    body { color: var(--ink); background: var(--bg); font: 14px/1.5 Inter, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+    code, pre, .mono { font-family: var(--mono); }
+    .canvas { width: 1440px; height: 1000px; padding: 16px 28px 20px; overflow: hidden; background: radial-gradient(circle at 90% -20%, #e9efff 0, transparent 34%), var(--bg); }
+    .topbar { display: flex; height: 72px; align-items: center; justify-content: space-between; padding: 0 20px; border: 1px solid var(--line); border-radius: 15px; background: rgba(255,255,255,.96); box-shadow: var(--shadow); }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark { position: relative; width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(145deg,#4b77ff,#2649c7); box-shadow: 0 8px 18px rgba(49,94,234,.24); }
+    .brand-mark::before,.brand-mark::after { position: absolute; inset: 10px; border: 1.5px solid #fff; border-radius: 50%; content: ""; }
+    .brand-mark::after { transform: rotate(60deg); }
+    .brand-title { font-size: 20px; font-weight: 850; line-height: 1.2; }
+    .brand-sub { margin-top: 1px; color: var(--muted); font-size: 12px; }
+    .stamp { color: var(--muted); text-align: right; }
+    .stamp strong { display: block; color: var(--ink); font-size: 13px; }
+    .hero { display: flex; min-height: 92px; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 18px 4px 12px; }
+    .hero h1 { margin: 0; font-size: 27px; line-height: 1.25; letter-spacing: -.02em; }
+    .hero p { max-width: 1000px; margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+    .status { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; min-height: 34px; margin-top: 2px; padding: 7px 12px; border: 1px solid; border-radius: 999px; font-weight: 800; white-space: nowrap; }
+    .status::before { width: 8px; height: 8px; border-radius: 50%; content: ""; background: currentColor; }
+    .status.real { color: var(--green); border-color: #bde7d7; background: var(--green-soft); }
+    .status.partial { color: var(--amber); border-color: #efcf91; background: var(--amber-soft); }
+    .status.gap { color: var(--red); border-color: #f0b7b3; background: var(--red-soft); }
+    .status.concept { color: var(--purple); border-color: #d7c7f3; background: var(--purple-soft); }
+    .content { height: 778px; overflow: hidden; }
+    .card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); }
+    .card-pad { padding: 16px; }
+    .card h2,.card h3 { margin: 0; }
+    .card h2 { font-size: 18px; }
+    .card h3 { font-size: 15px; }
+    .section-note { margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .grid { display: grid; gap: 12px; }
+    .g2 { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .g3 { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .g4 { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .metric { min-height: 88px; padding: 13px 15px; }
+    .metric .label { color: var(--muted); font-size: 12px; font-weight: 700; }
+    .metric strong { display: block; margin-top: 3px; color: var(--ink); font-size: 26px; line-height: 1.2; }
+    .metric small { display: block; margin-top: 4px; color: var(--muted); }
+    .metric.good strong { color: var(--green); }
+    .metric.warn strong { color: var(--amber); }
+    .metric.bad strong { color: var(--red); }
+    table { width: 100%; border-collapse: collapse; }
+    th { color: var(--muted); background: #f7f9fc; font-size: 12px; text-align: left; }
+    th,td { padding: 9px 11px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    tbody tr:last-child td { border-bottom: 0; }
+    td strong { color: var(--ink); }
+    .table-card { overflow: hidden; }
+    .tag { display: inline-flex; align-items: center; min-height: 24px; margin: 2px 4px 2px 0; padding: 3px 8px; border: 1px solid #d6dfeb; border-radius: 7px; color: #44536b; background: #f8fafc; font: 700 11px/1.3 var(--mono); }
+    .tag.blue { color: var(--blue); border-color: #cad7ff; background: var(--blue-soft); }
+    .tag.green { color: var(--green); border-color: #bfe7d8; background: var(--green-soft); }
+    .tag.amber { color: var(--amber); border-color: #eed19a; background: var(--amber-soft); }
+    .tag.red { color: var(--red); border-color: #efc0bc; background: var(--red-soft); }
+    .callout { padding: 12px 14px; border: 1px solid; border-radius: 11px; }
+    .callout strong { display: block; margin-bottom: 3px; }
+    .callout.info { color: #334d8c; border-color: #c9d6ff; background: var(--blue-soft); }
+    .callout.good { color: #0c674d; border-color: #bce4d5; background: var(--green-soft); }
+    .callout.warn { color: #85530b; border-color: #eed09a; background: var(--amber-soft); }
+    .callout.danger { color: #8d2c27; border-color: #edbbb7; background: var(--red-soft); }
+    .footer { display: flex; height: 36px; align-items: flex-end; justify-content: space-between; color: #8390a5; font-size: 11px; }
+    .footer .mono { color: #66748a; }
+    .truth { color: var(--green); font-weight: 800; }
+    .missing { color: var(--red); font-weight: 800; }
+    .partial-text { color: var(--amber); font-weight: 800; }
+    .tiny { font-size: 11px; }
+    .muted { color: var(--muted); }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nowrap { white-space: nowrap; }
+    .codebox { overflow: hidden; border: 1px solid #293753; border-radius: 12px; background: #0f1728; box-shadow: 0 12px 28px rgba(9,17,34,.13); }
+    .code-head { display: flex; height: 34px; align-items: center; justify-content: space-between; padding: 0 12px; color: #99a9c6; background: #162139; font-size: 11px; }
+    .code-head strong { color: #dbe6fb; }
+    pre { margin: 0; color: #ced9ee; font-size: 10.5px; line-height: 1.48; white-space: pre-wrap; word-break: break-word; }
+    .code-body { height: 266px; padding: 11px 13px; overflow: hidden; }
+    .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+
+    /* Summary */
+    .fact-table th,.fact-table td { padding: 6px 9px; font-size: 11.7px; line-height: 1.34; }
+    .fact-table th { font-size: 11px; }
+    .fact-table .ability { width: 100px; font-weight: 850; }
+    .fact-table .state { width: 93px; }
+    .fact-table .proof { width: 122px; color: var(--blue); font-family: var(--mono); }
+    .state-pill { display: inline-flex; padding: 3px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 850; }
+    .state-pill.real { color: var(--green); background: var(--green-soft); }
+    .state-pill.partial { color: var(--amber); background: var(--amber-soft); }
+    .state-pill.no { color: var(--red); background: var(--red-soft); }
+
+    /* Fields */
+    .field-columns { display: grid; grid-template-columns: 1.03fr 1.1fr 1fr; gap: 12px; height: 100%; }
+    .field-card { padding: 15px; overflow: hidden; }
+    .field-card .source-line { display: flex; align-items: center; justify-content: space-between; margin-bottom: 11px; }
+    .field-table td,.field-table th { padding: 6px 7px; font-size: 11.2px; }
+    .field-table code { color: #2e4d9d; font-size: 10.6px; }
+
+    /* Process tree */
+    .tree-layout { display: grid; grid-template-columns: 1.36fr .64fr; gap: 12px; height: 100%; }
+    .tree-stage { padding: 18px 20px; }
+    .tree-chain { display: flex; height: 620px; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
+    .tree-node { display: grid; width: 510px; min-height: 54px; grid-template-columns: 84px 1fr auto; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid #d7e0ed; border-radius: 12px; background: #fff; box-shadow: 0 5px 15px rgba(30,49,78,.06); }
+    .tree-node.key { border-color: #9cb2ff; background: var(--blue-soft); }
+    .tree-node.risk { border-color: #eca9a4; background: var(--red-soft); }
+    .tree-node .pid { color: var(--blue); font: 800 12px/1 var(--mono); }
+    .tree-node .name { font-weight: 850; }
+    .tree-node .path { color: var(--muted); font: 10.5px/1.3 var(--mono); }
+    .tree-node .ppid { color: var(--muted); font: 10px/1.2 var(--mono); }
+    .tree-arrow { width: 1px; height: 13px; background: #aebbd0; }
+    .tree-arrow::after { display: block; width: 7px; height: 7px; margin: 7px 0 0 -3px; border-right: 1px solid #8fa0ba; border-bottom: 1px solid #8fa0ba; content: ""; transform: rotate(45deg); }
+
+    /* Network */
+    .network-layout { display: grid; grid-template-rows: 102px 1fr 112px; gap: 12px; height: 100%; }
+    .network-table td,.network-table th { padding: 8px 9px; font-size: 11.8px; }
+    .endpoint { color: #263b68; font-family: var(--mono); }
+
+    /* Timeline */
+    .timeline-layout { display: grid; grid-template-columns: minmax(0,1.45fr) minmax(330px,.55fr); gap: 12px; height: 100%; }
+    .timeline-layout > * { min-width: 0; }
+    .timeline-list { min-width: 0; padding: 14px 16px; overflow: hidden; }
+    .timeline-row { display: grid; min-height: 65px; grid-template-columns: 96px 78px 1fr auto; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+    .timeline-row > div { min-width: 0; }
+    .timeline-row:last-child { border-bottom: 0; }
+    .timeline-row .offset { color: var(--blue); font: 800 11px/1.3 var(--mono); }
+    .timeline-row .source { font: 800 11px/1.2 var(--mono); }
+    .timeline-row .event-name { font-weight: 850; }
+    .timeline-row .detail { color: var(--muted); font: 10.5px/1.3 var(--mono); }
+    .timeline-row .time { color: var(--muted); font: 10px/1.2 var(--mono); text-align: right; }
+    .source.hook { color: var(--blue); }
+    .source.strace { color: var(--purple); }
+    .source.inotify { color: var(--green); }
+
+    /* IR */
+    .ir-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+    .ir-group { min-height: 188px; padding: 13px; }
+    .ir-group h3 { margin-bottom: 6px; }
+
+    /* Cross layer */
+    .graph-stage { position: relative; height: 590px; padding: 18px; overflow: hidden; }
+    .layer-label { position: absolute; left: 16px; width: 112px; color: var(--muted); font-size: 11px; font-weight: 850; text-align: right; }
+    .graph-row { position: absolute; left: 150px; right: 22px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+    .graph-node { min-width: 172px; max-width: 260px; min-height: 75px; padding: 11px 12px; border: 1px solid; border-radius: 13px; text-align: center; box-shadow: 0 7px 18px rgba(29,46,78,.06); }
+    .graph-node strong { display: block; font-size: 13px; }
+    .graph-node code { display: block; margin-top: 4px; color: inherit; font-size: 9.8px; }
+    .graph-node.protocol { color: #294ba7; border-color: #b8c8fb; background: var(--blue-soft); }
+    .graph-node.kernel { color: #623ca9; border-color: #d0bdf0; background: var(--purple-soft); }
+    .graph-node.file { color: #0c6c4e; border-color: #b9e3d2; background: var(--green-soft); }
+    .graph-arrow { display: flex; min-width: 118px; flex-direction: column; align-items: center; color: var(--muted); font-size: 9.5px; font-weight: 800; text-align: center; }
+    .graph-arrow span:first-child { width: 100%; border-top: 2px solid #a9b5c8; }
+    .graph-arrow span:first-child::after { display: block; width: 7px; height: 7px; margin: -5px 0 0 auto; border-top: 2px solid #a9b5c8; border-right: 2px solid #a9b5c8; content: ""; transform: rotate(45deg); }
+    .vertical-links { position: absolute; inset: 0; pointer-events: none; }
+    .vertical-links .link { position: absolute; left: var(--x); top: var(--top); width: 2px; height: var(--height); background: #a9b5c8; }
+    .vertical-links .link::after { position: absolute; left: -3px; bottom: -1px; width: 7px; height: 7px; border-right: 2px solid #a9b5c8; border-bottom: 2px solid #a9b5c8; content: ""; transform: rotate(45deg); }
+    .vertical-links .label { position: absolute; left: calc(var(--x) + 8px); top: calc(var(--top) + var(--height)/2 - 12px); padding: 3px 6px; color: #58677d; background: rgba(255,255,255,.94); font-size: 9.5px; font-weight: 800; }
+
+    /* Diff */
+    .diff-layout { display: grid; grid-template-rows: 96px 1fr 118px; gap: 12px; height: 100%; }
+    .diff-code { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .source-pane { overflow: hidden; }
+    .source-head { display: flex; height: 42px; align-items: center; justify-content: space-between; padding: 0 13px; border-bottom: 1px solid var(--line); }
+    .source-lines { padding: 17px 18px; font: 14px/2 var(--mono); }
+    .source-line { display: grid; grid-template-columns: 30px 20px 1fr; padding: 0 7px; border-radius: 5px; white-space: pre; }
+    .source-line.minus { color: #9f2b25; background: #fff0ef; }
+    .source-line.plus { color: #087553; background: #e9f8f2; }
+    .line-no { color: #94a0b2; text-align: right; }
+
+    /* Controls */
+    .controls-layout { display: grid; grid-template-columns: .9fr 1.1fr; gap: 12px; height: 100%; }
+    .control-table td,.control-table th { padding: 8px 9px; font-size: 12px; }
+    .concept-panel { position: relative; padding: 16px; overflow: hidden; border: 2px dashed #c7acef; background: linear-gradient(145deg,#fbf8ff,#f3edff); }
+    .concept-watermark { position: absolute; right: -36px; top: 34px; padding: 8px 46px; color: #fff; background: #7047c7; font-size: 12px; font-weight: 900; letter-spacing: .1em; transform: rotate(35deg); }
+    .rollback-card { margin-top: 13px; padding: 15px; border: 1px solid #d7c8ee; border-radius: 12px; background: #fff; box-shadow: var(--shadow); }
+    .rollback-preview { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin-top: 12px; padding: 13px; border-radius: 10px; background: #f6f2fc; }
+    .disabled-button { align-self: center; padding: 9px 14px; border: 0; border-radius: 8px; color: #fff; background: #a48ccf; font-weight: 850; opacity: .72; }
+
+    /* Multiagent */
+    .multi-layout { display: grid; grid-template-rows: 100px 1fr 118px; gap: 12px; height: 100%; }
+    .agent-graph { display: grid; grid-template-columns: 1fr 160px 1fr 160px 1fr; align-items: center; padding: 30px 44px; }
+    .agent-node { min-height: 124px; padding: 18px; border: 1px solid #c6d3fb; border-radius: 16px; background: var(--blue-soft); text-align: center; }
+    .agent-node.child { border-color: #d2bfef; background: var(--purple-soft); }
+    .agent-node.log { border-color: #b9e2d2; background: var(--green-soft); }
+    .agent-edge { text-align: center; color: var(--muted); font-size: 10px; font-weight: 850; }
+    .agent-edge::before { display: block; border-top: 2px solid #aab7cb; content: ""; }
+
+    /* Cloud concept */
+    .cloud-shell { display: grid; height: 100%; grid-template-columns: 205px 1fr; overflow: hidden; border: 1px solid #cfc3e8; border-radius: 16px; background: #fff; box-shadow: var(--shadow); }
+    .cloud-nav { padding: 18px 14px; color: #dfe5f4; background: #18213a; }
+    .cloud-logo { margin-bottom: 24px; font-size: 17px; font-weight: 900; }
+    .cloud-nav-item { margin: 4px 0; padding: 9px 11px; border-radius: 8px; color: #9faecc; font-size: 12px; font-weight: 750; }
+    .cloud-nav-item.active { color: #fff; background: #315eea; }
+    .cloud-main { position: relative; padding: 16px 18px; background: #f5f7fb; }
+    .concept-ribbon { position: absolute; z-index: 5; right: 16px; top: 14px; padding: 8px 13px; border: 1px solid #d2bdeb; border-radius: 999px; color: #7047c7; background: #f4edff; font-size: 12px; font-weight: 900; }
+    .cloud-head { display: flex; height: 54px; align-items: center; justify-content: space-between; padding-right: 184px; }
+    .cloud-project { color: var(--muted); font-size: 11px; }
+    .cloud-project strong { display: block; color: var(--ink); font-size: 18px; }
+    .cloud-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 12px; }
+    .cloud-card { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    .cloud-run { display: grid; grid-template-columns: 90px 1fr 110px 88px; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 11px; }
+    .cloud-run:last-child { border-bottom: 0; }
+    .role-row { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 11px; }
+
+    /* Roadmap */
+    .roadmap-layout { display: grid; grid-template-rows: 110px 1fr 118px; gap: 12px; height: 100%; }
+    .roadmap { padding: 14px 16px; }
+    .road-head,.road-row { display: grid; grid-template-columns: 165px repeat(12,1fr); gap: 3px; align-items: center; }
+    .road-head { height: 30px; color: var(--muted); font-size: 9px; text-align: center; }
+    .road-row { min-height: 62px; border-top: 1px solid var(--line); }
+    .road-label { padding-right: 12px; font-size: 11px; font-weight: 800; }
+    .month-cell { height: 24px; border-radius: 5px; background: #edf1f6; }
+    .month-cell.active { background: linear-gradient(90deg,#5279ee,#315eea); }
+    .month-cell.pilot { background: linear-gradient(90deg,#9b75db,#7047c7); }
+    .month-cell.qa { background: linear-gradient(90deg,#35b286,#07865f); }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script id="facts" type="application/json">__FACTS_JSON__</script>
+  <script>
+    "use strict";
+    const F = JSON.parse(document.getElementById("facts").textContent);
+    const q = new URLSearchParams(location.search);
+    const page = q.get("page") || "summary";
+    const esc = value => String(value ?? "—").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    const n = value => Number(value ?? 0).toLocaleString("zh-CN");
+    const short = (value, left=8, right=4) => { const s=String(value||""); return s.length<=left+right+1?s:`${s.slice(0,left)}…${s.slice(-right)}`; };
+    const pretty = value => JSON.stringify(value,null,2);
+    const truncate = (value, limit=1800) => { const s=String(value??""); return s.length<=limit?s:`${s.slice(0,limit)}\n… [共享截图已截断 ${n(s.length-limit)} 字符]`; };
+    const status = (kind,label) => `<span class="status ${kind}">${esc(label)}</span>`;
+    const tag = (value,kind="") => `<span class="tag ${kind}">${esc(value)}</span>`;
+    function shell(title, subtitle, kind, label, body, evidence) {
+      const run=F.command_run.manifest;
+      return `<main class="canvas"><header class="topbar"><div class="brand"><span class="brand-mark"></span><div><div class="brand-title">灵眸 · 当前产品事实证据包</div><div class="brand-sub">真实运行、仓库实现与明确缺口分开呈现</div></div></div><div class="stamp"><strong>证据冻结 · 2026-08-11</strong><span>技术团队逐项确认稿</span></div></header><section class="hero"><div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div>${status(kind,label)}</section><section class="content">${body}</section><footer class="footer"><span>${esc(evidence)}</span><span class="mono">run ${short(run.run_id)} · IR v${esc(F.ir.schema_version)} · screenshot ${esc(page)}</span></footer></main>`;
+    }
+    function statePill(kind,label){return `<span class="state-pill ${kind}">${esc(label)}</span>`;}
+    function codeBox(title,source,value){return `<section class="codebox"><div class="code-head"><strong>${esc(title)}</strong><span>${esc(source)}</span></div><pre class="code-body">${esc(truncate(pretty(value),2100))}</pre></section>`;}
+    function metric(label,value,note,kind=""){return `<article class="card metric ${kind}"><span class="label">${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(note)}</small></article>`;}
+
+    function renderSummary(){
+      const rows=[
+        ["Agent 事件","real","有","仅证明 Codex CLI/TUI；app-server + Hook。Prompt/回复默认省略正文。","01/02/10/11","扩 Agent 适配器可行"],
+        ["进程/文件/网络","partial","部分","Linux strace 后代树 + inotify；无整机覆盖、TLS 明文或 URL。","07/12/13","eBPF MVP 可行"],
+        ["延迟/丢失率","no","没有指标","真实 run 的 dropped=0 只是 collector 自报；无 ground truth 与端到端延迟。","15","1–2 月可建初版基准"],
+        ["系统调用","real","有","strace focused profile；不是 eBPF；当前 monitor 未暴露 full profile。","06/14/16","eBPF MVP 可行"],
+        ["跨层关联","real","有","精确 ID + PID + 保守时间窗；时间相关不包装成因果。","17/18","扩 exact ID 可行"],
+        ["源码归因","real","有","Tree-sitter：Python/C/C++；可到函数，失败则保留文件级。","19","扩语言可行"],
+        ["运行对比","real","有","结构化语义对齐、首分歧、相似度、警告；无已验证自然语言根因。","08","证据约束摘要可行"],
+        ["风险识别","partial","部分","16 通用 + 4 支付规则；四分析 Agent 为辅助；无 precision/recall。","04/05/20","评测框架可行"],
+        ["阻断/回滚","partial","部分","审批门真实 decline；无通用 pause、定向终止或自动回滚。","03/04/21","有界回滚 MVP 可行"],
+        ["多 Agent","partial","部分","真实 Start/Stop 与 collaboration 工具边界；通信 DAG 未产品化。","22","任务图可行"],
+        ["云端平台","no","没有","没有账号/组织/项目隔离/多租户/RBAC；23 为概念原型。","23/24","12 月企业试点可行*"],
+      ];
+      const body=`<div class="card table-card"><table class="fact-table"><thead><tr><th>能力</th><th>当前状态</th><th>事实回答</th><th>证明截图</th><th>一年内判断</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="ability">${esc(r[0])}</td><td class="state">${statePill(r[1],r[2])}</td><td>${esc(r[3])}</td><td class="proof">${esc(r[4])}</td><td>${esc(r[5])}</td></tr>`).join("")}</tbody></table></div><div class="callout danger" style="margin-top:10px"><strong>口径红线</strong>真实 run、代码已实现、局部试验、研发中、概念原型必须分开。任何 “dropped=0” 都不能写成“零丢失”；任何 500 ms UI 轮询都不能写成“采集延迟 500 ms”。</div>`;
+      return shell("当前产品事实总表","回答“现在到底有多少”，并把没有测量、部分实现与未来计划明确标出。","partial","现有 / 缺口并列",body,"证据：真实 run + 源码 + 80 项聚焦回归；仍待技术负责人签字");
+    }
+
+    function renderAgentFields(){
+      const columns=[
+        {title:"生命周期",source:"Codex app-server + Hook",rows:[
+          ["会话/Turn","session_id · thread_id · turn_id"],
+          ["边界","SessionStart · UserPromptSubmit · Stop"],
+          ["压缩","PreCompact · PostCompact"],
+          ["子 Agent","SubagentStart · SubagentStop · agent_id"],
+          ["时间","wall_time_ns · monotonic_ns · phase/status"],
+          ["模型/环境","model · cwd · permission_mode"],
+          ["隐私","Prompt/回复正文默认省略，留 hash/length"],
+        ]},
+        {title:"工具与文件",source:"item lifecycle + tool hooks",rows:[
+          ["工具身份","item_id ↔ tool_use_id（精确相等）"],
+          ["类型","command · fileChange · MCP · dynamic tool"],
+          ["动作","tool · operation · command · cwd · targets"],
+          ["结果","started/completed/failed · exit_code · duration"],
+          ["文件","changes · diff · affected_files"],
+          ["源码","affected_functions · executed_functions"],
+          ["注意","app-server processId 是 opaque handle，不是 PID"],
+        ]},
+        {title:"权限请求",source:"approval protocol + PermissionRequest",rows:[
+          ["请求","request id · method · command · cwd"],
+          ["配置","approvalPolicy · sandbox · writableRoots"],
+          ["Hook","PermissionRequest · tool_name · tool_input"],
+          ["决策","accept/decline/denied 等协议结果"],
+          ["策略处置","policy_id · stage · matched_rules"],
+          ["风险证据","blocking_rule · risk.level · reasons"],
+          ["语义边界","请求发生 ≠ 已批准；缺 Post ≠ 工具失败"],
+        ]},
+      ];
+      const body=`<div class="field-columns">${columns.map((col,i)=>`<article class="card field-card"><div class="source-line"><div><h2>${esc(col.title)}</h2><div class="section-note">${esc(col.source)}</div></div>${statePill(i===2?"partial":"real",i===2?"采集 + 部分阻断":"已实现")}</div><table class="field-table"><thead><tr><th>类别</th><th>当前可采字段</th></tr></thead><tbody>${col.rows.map(row=>`<tr><td><strong>${esc(row[0])}</strong></td><td><code>${esc(row[1])}</code></td></tr>`).join("")}</tbody></table></article>`).join("")}</div>`;
+      return shell("Agent 事件采集字段表","当前真实接入证据只覆盖 OpenAI Codex CLI/TUI；没有把其他 Agent 写成已支持。","real","现有能力",body,"源：CanonicalEvent v1.2、hook_collector.py、真实 Codex run manifest");
+    }
+
+    function renderRawJsonl(){
+      const records=F.command_run.sanitized_records;
+      const hook=records.find(r=>r.hook_event_name==="PreToolUse");
+      const tool=records.find(r=>r.source==="app_server" && r.item_id);
+      const os=records.find(r=>r.schema_version==="codexscope.os_audit.v1" && r.seq===36658);
+      const fs=records.find(r=>r.schema_version==="codexscope.filesystem.v1" && r.operation==="close_write");
+      const edge=records.find(r=>r.correlation_kind==="inotify_to_os_write_syscall");
+      const body=`<div class="grid g2" style="height:100%">${codeBox("Hook · PreToolUse","raw/hooks.jsonl",hook)}${codeBox("Agent 工具事件","events.jsonl",tool)}${codeBox("内核观察 · openat 写入","raw/os_audit.jsonl",os)}${codeBox("路径事件 + 关联边","raw/filesystem.jsonl / provenance_graph.json",{filesystem:fs,correlation:edge})}</div>`;
+      return shell("原始 JSONL 与真实字段","以下内容从 2026-08-10 的真实 run 提取；共享版只去掉 transcript_path / response text，不改 ID、PID、时间或结果。","real","真实原始证据",body,"完整摘录：evidence/sanitized_cross_layer.jsonl；原始 run 保持私有");
+    }
+
+    function renderProcessTree(){
+      const chain=F.command_run.process_chain;
+      const visible=[chain[0],chain[1],chain[2],chain[5],chain[6],chain[7],chain[8]];
+      const tree=visible.map((row,index)=>`${index?'<span class="tree-arrow"></span>':''}<div class="tree-node ${row.pid===2443602||row.pid===2447582?'key':''} ${row.pid===2447597?'risk':''}"><span class="pid">PID ${row.pid}</span><div><div class="name">${esc(row.label)}</div><div class="path truncate">${esc(row.exec_path||'无独立 execve 记录')}</div></div><span class="ppid">PPID ${esc(row.ppid)}</span></div>`).join("");
+      const table=chain.map(row=>`<tr><td class="mono">${row.pid}</td><td class="mono">${esc(row.ppid)}</td><td>${esc(row.label)}</td><td class="mono">${esc(row.exec_seq||'—')}</td></tr>`).join("");
+      const body=`<div class="tree-layout"><section class="card tree-stage"><h2>命令注入场景 · 实际后代链</h2><div class="section-note">中间 sandbox FD / namespace helper 在主图折叠；右侧保留完整 PID/PPID 表。</div><div class="tree-chain">${tree}</div></section><section class="card card-pad"><h2>strace 进程身份</h2><div class="section-note">来自同一 raw journal；不是根据命令文本猜测。</div><table class="field-table" style="margin-top:10px"><thead><tr><th>PID</th><th>PPID</th><th>观察名称</th><th>exec seq</th></tr></thead><tbody>${table}</tbody></table><div class="callout warn" style="margin-top:12px"><strong>覆盖边界</strong>只跟踪受管 app-server 启动后的后代。预先存在、无关进程和整机活动不在范围内。</div></section></div>`;
+      return shell("真实进程树","PID/PPID 来自 Linux strace；展示从 Codex app-server、sandbox、Python 到写文件 shell 的实际后代链。","real","真实运行",body,"run c263f6fe… · writer PID 2447597 · raw/os_audit.jsonl");
+    }
+
+    function renderNetwork(){
+      const summary=F.command_run.normalization.os_audit.raw;
+      const rows=F.command_run.network_rows.slice(0,9);
+      const body=`<div class="network-layout"><div class="grid g4">${metric("网络 syscall",n(summary.network_records),"本 run 规范化记录","good")}${metric("connect",n(F.command_run.syscall_counts.connect||0),"非阻塞 EINPROGRESS 不等于失败")}${metric("sendto / sendmsg",`${n(F.command_run.syscall_counts.sendto||0)} / ${n(F.command_run.syscall_counts.sendmsg||0)}`,"不保存 payload")}${metric("可见 URL / TLS 明文","0","当前明确不支持","bad")}</div><section class="card table-card"><table class="network-table"><thead><tr><th>syscall</th><th>端点</th><th>结果</th><th>次数</th><th>样例 PID/TID</th><th>seq</th></tr></thead><tbody>${rows.map(row=>`<tr><td class="mono"><strong>${esc(row.syscall)}</strong></td><td class="endpoint">${esc(row.endpoint)}</td><td>${row.success?statePill("real","success"):statePill("partial",row.errno||"non-zero")}</td><td><strong>${n(row.count)}</strong></td><td class="mono">${esc(row.sample_pid)} / ${esc(row.sample_tid)}</td><td class="mono">${esc(row.sample_seq)}</td></tr>`).join("")}</tbody></table></section><div class="callout info"><strong>能回答 / 不能回答</strong>能回答“哪个 PID 调了哪个网络 syscall、端点、返回值和字节数（可解码时）”；不能回答 HTTPS URL、请求正文、响应正文、DNS 名称或是否完成了上层业务请求。</div></div>`;
+      return shell("真实网络连接证据","同一真实 run 中观测到网络 syscall 与端点；展示的是内核调用，不是应用层流量审计。","real","真实运行",body,"network_records 来自 normalization_summary；端点来自 raw/os_audit.jsonl");
+    }
+
+    function renderSyscallTimeline(){
+      const rows=F.command_run.timeline.filter(row=>["PreToolUse","PermissionRequest","PostToolUse"].includes(row.label)||row.source!=="hook");
+      const list=rows.map(row=>`<div class="timeline-row"><span class="offset">+${n(row.offset_ms)} ms</span><span class="source ${esc(row.source)}"><span class="dot"></span>${esc(row.source)}</span><div><div class="event-name">${esc(row.label)}</div><div class="detail truncate">${esc(row.detail)}</div></div><div class="time">${esc(row.time.split(' ')[1])}<br>${row.seq?`seq ${esc(row.seq)}`:"exact ID"}</div></div>`).join("");
+      const os=F.command_run.target_raw_os;
+      const body=`<div class="timeline-layout"><section class="card timeline-list"><h2>17:21:03–17:21:06 CST · 跨层时间线</h2><div class="section-note">Hook、strace 和 inotify 都保留 wall + monotonic 时间；下列偏移以 PreToolUse 为 0。</div><div style="margin-top:8px">${list}</div></section><section class="grid" style="grid-template-rows:auto auto 1fr;gap:12px"><div class="callout good"><strong>直接观察</strong>PID ${esc(os.pid)} / TID ${esc(os.tid)} 的 ${esc(os.syscall)} 成功打开 <span class="mono">${esc(os.path)}</span>，access=${esc(os.access)}，duration=${n(os.duration_ns/1000)} μs。</div><div class="callout info"><strong>关联规则</strong>Hook↔tool 使用精确 ID；syscall↔tool 仅在唯一工具窗口内相关；inotify↔syscall 需同路径 + 唯一 500 ms 写候选。</div><section class="card card-pad"><h2>不要混淆的三个时间</h2><table class="field-table" style="margin-top:10px"><tbody><tr><td><strong>syscall duration</strong></td><td>内核调用耗时，不是采集延迟</td></tr><tr><td><strong>事件时间窗</strong></td><td>用于保守相关，不证明因果</td></tr><tr><td><strong>500 ms UI poll</strong></td><td>页面刷新节奏，不是采集 SLA</td></tr></tbody></table></section></section></div>`;
+      return shell("系统调用时间线","真实命令注入 Demo：审批边界、进程执行、文件写入与路径通知按双时钟对齐。","real","真实运行",body,"raw/hooks.jsonl + raw/os_audit.jsonl + raw/filesystem.jsonl");
+    }
+
+    function renderCollectionQuality(){
+      const os=F.command_run.os_summary.collector, fs=F.command_run.file_summary;
+      const body=`<div class="grid" style="grid-template-rows:102px 172px 1fr;gap:12px;height:100%"><div class="grid g4">${metric("strace 事件",n(os.events),`${n(os.output_bytes)} bytes`,"good")}${metric("collector dropped",n(os.dropped),"仅已知计数，不是独立 loss rate","good")}${metric("inotify emitted",n(fs.events_emitted),`overflow ${n(fs.kernel_overflows)}`,"good")}${metric("正式端到端延迟", "没有", "未建立 benchmark / SLA", "bad")}</div><div class="grid g2"><div class="callout danger"><strong>产品事实：没有正式“延迟和丢失率”</strong>本 run 中 dropped=0、parse_errors=0、limit_reached=false 只能说明 collector 没报告已知缺口。没有外部 ground truth，就不能证明 0% 丢失，也不能外推到别的主机或负载。</div><div class="callout warn"><strong>UI 500 ms ≠ 采集延迟</strong>实时页每 500 ms 轮询一次。当前没有记录“事件发生 → journal 持久化 → API 可见 → 浏览器绘制”的分段端到端延迟分布。</div></div><div class="grid g2"><section class="card card-pad"><h2>当前可报告的质量字段</h2><table class="field-table" style="margin-top:8px"><tbody><tr><td>strace</td><td class="mono">lines ${n(os.lines)} · events ${n(os.events)} · parse ${n(os.parse_errors)} · pending ${n(os.unfinished_pending)}</td></tr><tr><td>容量</td><td class="mono">max ${n(os.max_events)} events · ${n(os.max_bytes)} bytes</td></tr><tr><td>inotify</td><td class="mono">kernel ${n(fs.kernel_events)} · buffer_drop ${n(fs.buffer_dropped)} · jsonl_drop ${n(fs.jsonl_dropped)}</td></tr><tr><td>运行状态</td><td class="mono">known_loss=${esc(os.known_loss)} · limit=${esc(os.limit_reached)}</td></tr></tbody></table></section><section class="card card-pad"><h2>一年内可完成的测量</h2><ol style="margin:10px 0 0;padding-left:20px"><li>带 ground-truth 序列号的进程 / 文件 / 网络负载。</li><li>事件发生到 JSONL、API、浏览器的 p50/p95/p99。</li><li>不同事件风暴与上限下的已知 / 未知缺口。</li><li>无追踪 vs strace 的 wall time、CPU、RSS、日志放大。</li></ol><div class="callout info" style="margin-top:12px"><strong>预计</strong>1–2 个月建立初版；这是一年内可实现项，不是当前指标。</div></section></div></div>`;
+      return shell("采集延迟、丢失与质量边界","展示真实 collector 计数，同时明确：目前没有正式端到端延迟、独立丢失率或 SLA。","gap","没有正式指标",body,"真实 run collector summary；测量缺口依据 README / OS_AUDIT.md");
+    }
+
+    function renderSyscallCoverage(){
+      const actual=Object.entries(F.command_run.syscall_counts);
+      const host=F.host;
+      const body=`<div class="grid" style="grid-template-rows:118px 225px 1fr;gap:12px;height:100%"><div class="grid g3">${metric("采集后端","strace -f","当前不是 eBPF","good")}${metric("focused syscall 定义",n(F.focused_syscalls.length),"monitor 固定使用 focused profile")}${metric("正式资源开销 benchmark","没有","不能给出百分比","bad")}</div><section class="card card-pad"><h2>monitor 当前实际请求的 focused profile</h2><div class="section-note">下列是代码常量；parser 虽支持更广 full profile，但 monitor 当前没有用户开关，不能写成默认覆盖。</div><div style="margin-top:10px">${F.focused_syscalls.map(name=>tag(name,"blue")).join("")}</div><div class="callout info" style="margin-top:12px"><strong>本 run 实际出现</strong>${actual.map(([name,count])=>tag(`${name} ${n(count)}`,count>1000?"green":"")).join("")}</div></section><div class="grid g2"><section class="card card-pad"><h2>测试环境证据</h2><table class="field-table" style="margin-top:8px"><tbody><tr><td>历史 run 自记录</td><td class="mono">${esc(F.command_run.manifest.codex.version)} · ${esc(F.command_run.os_summary.collector.strace_version)}</td></tr><tr><td>当前主机</td><td>${esc(host.os)} · kernel ${esc(host.kernel)}</td></tr><tr><td>CPU</td><td>${esc(host.cpu)} · ${n(host.logical_cpus)} logical</td></tr><tr><td>口径</td><td class="missing">历史 manifest 未固化 CPU/kernel；当前主机快照不能冒充完整历史环境</td></tr></tbody></table></section><section class="card card-pad"><h2>性能结论</h2><div class="callout danger" style="margin-top:9px"><strong>没有正式 benchmark</strong>strace 通过 ptrace 截获 syscall，会改变时序；大量小文件、并发编译与网络 I/O 影响最大。当前只能说“存在扰动”，不能说低开销或给出百分比。</div><div class="callout warn" style="margin-top:10px"><strong>一年内</strong>可建立多负载 A/B 基准，并将 CPU、wall time、RSS、日志体积和 known loss 纳入版本门禁。</div></section></div></div>`;
+      return shell("系统调用覆盖与性能事实","当前 monitor 使用 Linux strace focused profile；full parser 代码存在，但并未作为 CLI 产品能力开放。","partial","有采集 / 无基准",body,"源码 osaudit.py + 历史 run manifest + 当前主机快照");
+    }
+
+    function renderIR(){
+      const groups={
+        "事件身份":["event_id","seq","source","source_event","phase","action_type","schema_version"],
+        "时间与层级":["timestamp_start_ns","timestamp_end_ns","wall_time_start_ns","wall_time_end_ns","parent_event_id","duration_ms"],
+        "Agent / Turn":["actor","session_id","thread_id","turn_id","item_id","tool_use_id","hook_run_id","hook_event_name"],
+        "进程 / 调用":["process_handle","process_id","process_id_verified","parent_process_id","ancestor_process_ids","process_instance_id","runtime_thread_id","language","call_id","parent_call_id","caller_event_id"],
+        "动作 / 结果":["tool","operation","cwd","status","approval","exit_code","targets","trigger","trigger_confidence"],
+        "源码 / 关联":["affected_files","affected_functions","executed_functions","related_event_id","correlation_kind","correlation_evidence","correlation_confidence","payload","anomalies"],
+      };
+      const body=`<div class="grid" style="grid-template-rows:88px 1fr 86px;gap:12px;height:100%"><div class="grid g4">${metric("Schema","CanonicalEvent v1.2","内部 Agent Execution IR","good")}${metric("字段",n(F.ir.field_count),"版本化 dataclass")}${metric("证据源","6","app_server / hook / os / runtime / otel / derived")}${metric("隐藏思维链","不采集","不得由 IR 反推","bad")}</div><div class="ir-grid">${Object.entries(groups).map(([name,items])=>`<section class="card ir-group"><h3>${esc(name)}</h3>${items.map(item=>tag(item,item.includes("correlation")?"amber":"")).join("")}</section>`).join("")}</div><div class="callout info"><strong>关键边界</strong><span class="mono">process_handle</span> 是 app-server 的连接内 opaque handle；只有 <span class="mono">process_id</span> 且 <span class="mono">process_id_verified=true</span> 才表示可验证 OS PID。静态影响写在 <span class="mono">affected_functions</span>，真实运行 activation 写在 <span class="mono">executed_functions</span>，两者不混合。</div></div>`;
+      return shell("Agent Execution IR 字段","CanonicalEvent v1.2 将 Agent、Hook、运行时与 OS 观察归一，但保留来源、证据强度和不可证明边界。","real","已实现 IR",body,"源：src/codexscope/model.py · 50 fields");
+    }
+
+    function renderCrossLayer(){
+      const run=F.command_run.manifest, os=F.command_run.target_raw_os;
+      const body=`<div class="grid" style="grid-template-rows:1fr 118px;gap:12px;height:100%"><section class="card graph-stage"><div class="layer-label" style="top:58px">Agent / 协议层</div><div class="graph-row" style="top:28px"><div class="graph-node protocol"><strong>Turn</strong><code>${esc(short(run.turn_id,10,6))}</code></div><div class="graph-arrow"><span></span><em>CONTAINS · 1.0</em></div><div class="graph-node protocol"><strong>工具执行</strong><code>${esc(short(F.command_run.target_tool_event.item_id,10,6))}</code></div><div class="graph-arrow"><span></span><em>tool_use_id = item_id · 1.0</em></div><div class="graph-node protocol"><strong>Pre / Post Hook</strong><code>${esc(short(F.command_run.target_tool_event.item_id,10,6))}</code></div></div><div class="layer-label" style="top:248px">OS / PID 层</div><div class="graph-row" style="top:214px"><div class="graph-node kernel"><strong>writer process</strong><code>PID ${esc(os.pid)} / PPID ${esc(os.ppid)}</code></div><div class="graph-arrow"><span></span><em>PERFORMS · 1.0</em></div><div class="graph-node kernel"><strong>openat · write</strong><code>seq ${esc(os.seq)} · ${esc(os.duration_ns/1000)} μs</code></div><div class="graph-arrow"><span></span><em>WRITES · 1.0</em></div><div class="graph-node file"><strong>目标文件</strong><code>${esc(os.path)}</code></div></div><div class="layer-label" style="top:438px">独立路径观察</div><div class="graph-row" style="top:405px"><div class="graph-node file"><strong>inotify modify</strong><code>source seq 1</code></div><div class="graph-arrow"><span></span><em>同路径 + 唯一 500ms · 0.9</em></div><div class="graph-node kernel"><strong>openat write</strong><code>PID ${esc(os.pid)}</code></div><div class="graph-arrow"><span></span><em>同一工具窗口 · 0.7</em></div><div class="graph-node protocol"><strong>Agent 工具</strong><code>${esc(short(F.command_run.target_tool_event.item_id,10,6))}</code></div></div><div class="vertical-links"><span class="link" style="--x:49%;--top:105px;--height:106px"></span><span class="label" style="--x:49%;--top:105px;--height:106px">唯一时间窗 · 非因果</span></div></section><div class="grid g3"><div class="callout good"><strong>精确关联</strong>Hook <span class="mono">tool_use_id</span> 与 app-server <span class="mono">item_id</span> 完全相等，confidence 1.0。</div><div class="callout warn"><strong>时间关联</strong>syscall 落在唯一工具窗口，confidence 0.7；只叫 CORRELATES_WITH。</div><div class="callout info"><strong>PID 关联</strong>PID/TID/PPID 来自 strace；绝不把 app-server processId 当 PID。</div></div></div>`;
+      return shell("真实跨层证据图","按 ID、PID、同路径与唯一时间窗，将 Prompt 所属 Turn、工具边界和底层写入串起来；每条边保留证据与置信度。","real","真实证据链",body,"provenance_graph.json · selected edges 导出至 evidence/selected_provenance.json");
+    }
+
+    function sourceLines(text,changed,kind){return String(text).split(/\n/).filter((_,i,a)=>i<a.length-1||a[i]).map((line,i)=>`<div class="source-line ${i+1===changed?kind:''}"><span class="line-no">${i+1}</span><span>${i+1===changed?(kind==='minus'?'-':'+'):' '}</span><span>${esc(line)}</span></div>`).join("");}
+    function renderSourceDiff(){
+      const D=F.source_diff, fn=D.event.affected_functions[0], c=D.change;
+      const body=`<div class="diff-layout"><div class="grid g4">${metric("语言","Python","Tree-sitter 主路径","good")}${metric("定位",`${fn.name}()`,`${fn.path}:${fn.start_line}-${fn.end_line}`,"good")}${metric("置信度",fn.confidence,fn.evidence,"good")}${metric("变更行","3 → 3","Git hunk + before/after snapshot")}</div><div class="diff-code"><section class="card source-pane"><div class="source-head"><strong>Before · baseline/calc.py</strong><span class="mono">${esc(c.before_sha256.slice(0,12))}</span></div><div class="source-lines">${sourceLines(D.before_text,3,"minus")}</div></section><section class="card source-pane"><div class="source-head"><strong>After · item snapshot/calc.py</strong><span class="mono">${esc(c.after_sha256.slice(0,12))}</span></div><div class="source-lines">${sourceLines(D.after_text,3,"plus")}</div></section></div><div class="grid g2"><div class="callout good"><strong>真实映射结果</strong><span class="mono">calc.py::add</span> · lines 1–3 · role=write · evidence=<span class="mono">${esc(fn.evidence)}</span></div><div class="callout info"><strong>支持范围</strong>Tree-sitter：Python、C、C++。写入取最小包围函数；读取返回所有相交函数。解析失败或语言不支持时保留文件级，不虚构函数。</div></div></div>`;
+      return shell("源码函数映射与前后 diff","真实 Codex run 将算术修复从 Git diff hunk 映射到 Python 函数 add()，并保留 before/after 内容哈希。","real","真实运行",body,"run e97c150e… · enriched.json + snapshots + Git diff");
+    }
+
+    function renderRisk(){
+      const generic=F.policies.generic,payment=F.policies.payment;
+      const samples=[...generic.filter(r=>["LING-CMDINJ-013","LING-DESTRUCT-005","LING-EVASION-016","LING-BLOCK-010"].includes(r.id)),...payment.filter(r=>["PAY-KEY-001","PAY-EXFIL-004"].includes(r.id))];
+      const body=`<div class="grid" style="grid-template-rows:102px 1fr 126px;gap:12px;height:100%"><div class="grid g4">${metric("通用本地规则",n(generic.length),"lingmou_policies.json","good")}${metric("支付场景规则",n(payment.length),"确定性链式规则","good")}${metric("分析 Agent",4,"辅助分析 / 可降级")}${metric("precision / recall","没有","无正式误报漏报基准","bad")}</div><section class="card table-card"><table><thead><tr><th>规则 ID</th><th>名称 / 标签</th><th>等级 / effect</th><th>当前处置</th><th>引擎</th></tr></thead><tbody>${samples.map(r=>`<tr><td class="mono"><strong>${esc(r.id)}</strong></td><td>${esc(r.name||r.label)}</td><td>${esc(r.risk_level||r.effect)}</td><td>${esc(r.action||r.condition)}</td><td>${r.id.startsWith('PAY-')?statePill("partial","场景规则"):statePill("real","本地规则")}</td></tr>`).join("")}</tbody></table></section><div class="grid g2"><div class="callout danger"><strong>没有效果指标</strong>目前有场景回归和规则命中测试，但没有代表性标注集、每条规则 precision/recall、误报成本或漏报率。不能把测试通过数写成检测准确率。</div><div class="callout info"><strong>模型角色的定位</strong>行为预测、漏洞、危险、总体分析四个角色消费脱敏 DTO 并输出结构化分析；超时可回退本地初筛。它们是辅助结论，不覆盖真实规则命中和审批结果。</div></div></div>`;
+      return shell("风险识别：规则、分析与评测缺口","现有风险引擎是确定性规则/启发式 + 四个分析 Agent；当前没有基线模型或正式误报漏报指标。","partial","已有规则 / 无评测",body,"源：lingmou_policies.json、payment_security.py、live_analysis.py");
+    }
+
+    function renderControls(){
+      const rows=[
+        ["审批请求采集/透传","有","真实","PermissionRequest + app-server approval"],
+        ["执行前拒绝","有，有限范围","真实","命令 approval gate 返回 decline/denied"],
+        ["通用暂停","没有","研发中","无 pause state machine"],
+        ["风险触发后定向终止","没有","研发中","monitor shutdown ≠ policy kill"],
+        ["自动文件/Git 回滚","没有","概念","无事务日志与 rollback executor"],
+      ];
+      const body=`<div class="controls-layout"><section class="card table-card"><table class="control-table"><thead><tr><th>动作</th><th>当前</th><th>证据状态</th><th>技术口径</th></tr></thead><tbody>${rows.map(row=>`<tr><td><strong>${esc(row[0])}</strong></td><td class="${row[1].startsWith('没有')?'missing':'truth'}">${esc(row[1])}</td><td>${row[2]==='真实'?statePill("real",row[2]):statePill("no",row[2])}</td><td>${esc(row[3])}</td></tr>`).join("")}</tbody></table><div class="callout good" style="margin:14px"><strong>已证明</strong>截图 04 中 <span class="mono">rm -rf scratch</span> 在进程启动前被策略拒绝；这是真实阻断，不是 UI 假按钮。</div></section><section class="card concept-panel"><div class="concept-watermark">概念原型 · 未实现</div><h2>处置中心 · 回滚预览</h2><div class="section-note">用于展示未来交互，不得作为现有功能证明。</div><div class="rollback-card"><div style="display:flex;justify-content:space-between"><div><strong>事件 #risk-2026-0811-0042</strong><div class="muted tiny">高破坏性写入 · 3 个文件 · 1 个子进程</div></div>${statePill("no","等待人工复核")}</div><div class="rollback-preview"><div><strong>拟回滚范围</strong><div class="mono tiny" style="margin-top:5px">restore  src/payment/retry.py<br>delete   scratch/export.tgz<br>terminate PID 73142</div></div><button class="disabled-button">执行回滚（未接通）</button></div><div class="callout warn" style="margin-top:12px"><strong>研发前置条件</strong>文件版本快照、并发写检测、可撤销事务、进程身份校验、审批双人复核和不可变处置日志。</div></div></section></div>`;
+      return shell("阻断、暂停、终止与回滚","真实能力只有审批链与有限的执行前拒绝；右侧回滚界面已明确标为概念原型。","partial","真实阻断 / 回滚未实现",body,"真实阻断：截图 03–04；概念部分不连接任何后端");
+    }
+
+    function renderMultiagent(){
+      const M=F.multiagent, pair=M.example_pair||{};
+      const collab=Object.values(M.collaboration_tools).reduce((a,b)=>a+b,0);
+      const body=`<div class="multi-layout"><div class="grid g4">${metric("SubagentStart",n(M.event_counts.SubagentStart||0),"跨多会话 Hook 快照","good")}${metric("SubagentStop",n(M.event_counts.SubagentStop||0),"缺失配对不能直接判失败","good")}${metric("精确可配对",n(M.subagent_complete_pairs),"session_id + agent_id","good")}${metric("collaboration 工具边界",n(collab),"spawn/send/wait/list 等")}</div><section class="card agent-graph"><div class="agent-node"><strong>主 Agent Session</strong><div class="mono tiny" style="margin-top:10px">${esc(short(pair.session_id,10,6))}</div><div class="muted tiny">真实 Hook 日志</div></div><div class="agent-edge">SubagentStart<br>${esc(pair.start_time||'—')}</div><div class="agent-node child"><strong>子 Agent</strong><div class="mono tiny" style="margin-top:10px">${esc(short(pair.agent_id,10,6))}</div><div class="muted tiny">type ${esc(pair.agent_type||'unknown')}</div><div class="truth" style="margin-top:7px">${n(pair.duration_ms||0)} ms</div></div><div class="agent-edge">SubagentStop<br>${esc(pair.stop_time||'—')}</div><div class="agent-node log"><strong>Hook / 工具日志</strong><div class="tiny" style="margin-top:10px">Start / Stop + collaboration<br>目标元数据可采；消息正文共享版省略</div></div></section><div class="grid g2"><div class="callout good"><strong>不是纯架构设想</strong>当前原始 Hook 日志确实存在 SubagentStart/Stop，以及 spawn_agent、send_message、followup、wait、list 等工具边界。</div><div class="callout warn"><strong>尚未产品化</strong>没有稳定的跨 Agent 通信 DAG、消息语义关联、任务 ownership 与 exact app-server 子代理生命周期 join。当前快照也跨多个会话，不能当单 run 指标。</div></div></div>`;
+      return shell("真实多 Agent 采集证据","已经能采到真实子 Agent 生命周期与协作工具边界；完整多 Agent 任务图仍是后续产品化工作。","partial","真实原始事件 / 图未完成",body,"源：.codexscope/hooks.jsonl 固定字节快照；共享版仅输出聚合与匿名 ID");
+    }
+
+    function renderCloud(){
+      const body=`<section class="cloud-shell"><nav class="cloud-nav"><div class="cloud-logo">◉ 灵眸 Cloud</div>${["总览","实时运行","风险中心","证据图","策略库","团队与角色","数据治理","审计日志"].map((x,i)=>`<div class="cloud-nav-item ${i===0?'active':''}">${esc(x)}</div>`).join("")}<div style="margin-top:178px;color:#71809f;font-size:10px">Tenant: zju-ai-lab<br>Region: cn-east-1</div></nav><main class="cloud-main"><span class="concept-ribbon">概念原型 · 未上线</span><header class="cloud-head"><div class="cloud-project"><strong>安全运行总览</strong>组织 / 智能系统实验室　·　项目 / Agent Sandbox</div><div class="mono tiny">2026-08-11 16:00 CST</div></header><div class="grid g4" style="margin-bottom:12px">${metric("在线 Collector","12","mTLS · 版本策略","good")}${metric("今日运行","1,284","隔离 project_id")}${metric("高危事件","7","4 已阻断","bad")}${metric("数据保留","30 天","tenant policy")}</div><div class="cloud-grid"><section class="cloud-card"><h3>最近运行</h3>${[["run-9f2a","Codex","payment-api","已阻断"],["run-31cd","Codex","reporting","完成"],["run-f802","Claude*","data-pipeline","规划适配"],["run-77ab","Codex","infra-tools","高风险"]].map((r,i)=>`<div class="cloud-run"><span class="mono">${r[0]}</span><span><strong>${r[1]}</strong><br><span class="muted">${r[2]}</span></span><span>${i===2?statePill('no','未接入'):statePill('real','tenant-a')}</span><span>${i===0?statePill('no',r[3]):i===3?statePill('partial',r[3]):statePill('real',r[3])}</span></div>`).join("")}</section><section class="cloud-card"><h3>角色与隔离策略</h3>${[["Org Owner","2 人"],["Security Admin","4 人"],["Project Maintainer","18 人"],["Viewer","37 人"]].map(r=>`<div class="role-row"><strong>${r[0]}</strong><span>${r[1]}</span></div>`).join("")}<div class="callout info" style="margin-top:12px"><strong>拟议隔离</strong>tenant_id + project_id 强制作用域；对象存储前缀、数据库 RLS、KMS envelope key、审计不可变写。</div></section></div><div class="callout danger" style="margin-top:12px"><strong>事实声明</strong>以上账号、组织、项目、RBAC、多租户和数据隔离均为高保真产品原型；当前仓库没有这些后端能力。Claude 行也明确标为规划适配。</div></main></section>`;
+      return shell("云端平台高保真原型","当前产品没有账号、组织、项目隔离、多租户或 RBAC；本页仅用于定义一年内目标体验。","concept","概念原型 · 未上线",body,"禁止作为现有产品截图；所有租户、用户和运行数字均为原型占位");
+    }
+
+    function renderRoadmap(){
+      const rows=[
+        ["控制面骨架 / OIDC",1,2,"active"],
+        ["组织、项目、基础 RBAC",2,4,"active"],
+        ["租户数据隔离 / KMS",3,6,"active"],
+        ["Collector mTLS / ingestion",5,8,"active"],
+        ["策略、处置与审计日志",6,9,"pilot"],
+        ["SSO / SCIM / 配额",8,10,"pilot"],
+        ["安全评审 / 压测 / 灾备",9,11,"qa"],
+        ["设计伙伴试点 / GA gate",10,12,"qa"],
+      ];
+      const body=`<div class="roadmap-layout"><div class="grid g4">${metric("计划周期","12 个月","企业试点 MVP")}${metric("团队假设","6–8 人","后端/前端/安全/SRE")}${metric("当前云端能力","0","本地单用户工具","bad")}${metric("合规认证","不含","SOC 2 / 等保不承诺","bad")}</div><section class="card roadmap"><div class="road-head"><span></span>${Array.from({length:12},(_,i)=>`<span>M${i+1}</span>`).join("")}</div>${rows.map(r=>`<div class="road-row"><span class="road-label">${esc(r[0])}</span>${Array.from({length:12},(_,i)=>`<span class="month-cell ${i+1>=r[1]&&i+1<=r[2]?r[3]:''}"></span>`).join("")}</div>`).join("")}</section><div class="grid g3"><div class="callout info"><strong>M1–M4 · 可登录可隔离</strong>OIDC、组织/项目、最小 RBAC、审计主体与 API scope。</div><div class="callout warn"><strong>M5–M9 · 可采集可治理</strong>mTLS ingestion、tenant storage、KMS、保留策略、处置日志。</div><div class="callout good"><strong>M10–M12 · 可试点</strong>压测、灾备、安全评审、设计伙伴；是否 GA 由验收门禁决定。</div></div></div>`;
+      return shell("云端平台 12 个月开发排期","在 6–8 人完整团队假设下，一年内可交付企业试点 MVP；这不是上线承诺，也不包含合规认证周期。","concept","路线图 · 非现有能力",body,"排期为工程估算；需技术负责人、产品负责人和安全负责人共同确认");
+    }
+
+    const renderers={summary:renderSummary,agent_fields:renderAgentFields,raw_jsonl:renderRawJsonl,process_tree:renderProcessTree,network:renderNetwork,syscall_timeline:renderSyscallTimeline,collection_quality:renderCollectionQuality,syscall_coverage:renderSyscallCoverage,ir_fields:renderIR,cross_layer:renderCrossLayer,source_diff:renderSourceDiff,risk:renderRisk,controls:renderControls,multiagent:renderMultiagent,cloud:renderCloud,roadmap:renderRoadmap};
+    document.getElementById("app").innerHTML=(renderers[page]||renderSummary)();
+  </script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-08-18T11:41:38+08:00",
+  "title": "Design System: 灵眸",
+  "extensions": {
+    "colorMeta": {
+      "page-bg": { "role": "neutral", "displayName": "Pale Mineral Canvas / 浅矿物画布", "tonalRamp": ["oklch(15% 0.005 165.0)", "oklch(27% 0.005 165.0)", "oklch(39% 0.005 165.0)", "oklch(51% 0.005 165.0)", "oklch(63% 0.005 165.0)", "oklch(75% 0.005 165.0)", "oklch(87% 0.005 165.0)", "oklch(95% 0.005 165.0)"] },
+      "panel": { "role": "neutral", "displayName": "Clean White Panel / 清白面板", "tonalRamp": ["oklch(15% 0.000 89.9)", "oklch(27% 0.000 89.9)", "oklch(39% 0.000 89.9)", "oklch(51% 0.000 89.9)", "oklch(63% 0.000 89.9)", "oklch(75% 0.000 89.9)", "oklch(87% 0.000 89.9)", "oklch(95% 0.000 89.9)"] },
+      "panel-soft": { "role": "neutral", "displayName": "Soft Mineral Surface / 柔和矿物面", "tonalRamp": ["oklch(15% 0.003 174.5)", "oklch(27% 0.003 174.5)", "oklch(39% 0.003 174.5)", "oklch(51% 0.003 174.5)", "oklch(63% 0.003 174.5)", "oklch(75% 0.003 174.5)", "oklch(87% 0.003 174.5)", "oklch(95% 0.003 174.5)"] },
+      "panel-muted": { "role": "neutral", "displayName": "Muted Mineral Surface / 静默矿物面", "tonalRamp": ["oklch(15% 0.007 174.4)", "oklch(27% 0.007 174.4)", "oklch(39% 0.007 174.4)", "oklch(51% 0.007 174.4)", "oklch(63% 0.007 174.4)", "oklch(75% 0.007 174.4)", "oklch(87% 0.007 174.4)", "oklch(95% 0.007 174.4)"] },
+      "border": { "role": "neutral", "displayName": "Quiet Mineral Border / 安静矿物边线", "tonalRamp": ["oklch(15% 0.012 170.2)", "oklch(27% 0.012 170.2)", "oklch(39% 0.012 170.2)", "oklch(51% 0.012 170.2)", "oklch(63% 0.012 170.2)", "oklch(75% 0.012 170.2)", "oklch(87% 0.012 170.2)", "oklch(95% 0.012 170.2)"] },
+      "border-strong": { "role": "neutral", "displayName": "Firm Mineral Border / 明确矿物边线", "tonalRamp": ["oklch(15% 0.019 171.4)", "oklch(27% 0.019 171.4)", "oklch(39% 0.019 171.4)", "oklch(51% 0.019 171.4)", "oklch(63% 0.019 171.4)", "oklch(75% 0.019 171.4)", "oklch(87% 0.019 171.4)", "oklch(95% 0.019 171.4)"] },
+      "text": { "role": "neutral", "displayName": "Deep Ink / 深墨", "tonalRamp": ["oklch(15% 0.017 176.2)", "oklch(27% 0.017 176.2)", "oklch(39% 0.017 176.2)", "oklch(51% 0.017 176.2)", "oklch(63% 0.017 176.2)", "oklch(75% 0.017 176.2)", "oklch(87% 0.017 176.2)", "oklch(95% 0.017 176.2)"] },
+      "text-muted": { "role": "neutral", "displayName": "Evidence Gray / 证据灰", "tonalRamp": ["oklch(15% 0.020 173.4)", "oklch(27% 0.020 173.4)", "oklch(39% 0.020 173.4)", "oklch(51% 0.020 173.4)", "oklch(63% 0.020 173.4)", "oklch(75% 0.020 173.4)", "oklch(87% 0.020 173.4)", "oklch(95% 0.020 173.4)"] },
+      "text-soft": { "role": "neutral", "displayName": "Quiet Evidence Gray / 轻证据灰", "tonalRamp": ["oklch(15% 0.018 172.1)", "oklch(27% 0.018 172.1)", "oklch(39% 0.018 172.1)", "oklch(51% 0.018 172.1)", "oklch(63% 0.018 172.1)", "oklch(75% 0.018 172.1)", "oklch(87% 0.018 172.1)", "oklch(95% 0.018 172.1)"] },
+      "brand": { "role": "primary", "displayName": "Mineral Teal / 矿物青绿", "tonalRamp": ["oklch(15% 0.088 183.4)", "oklch(27% 0.088 183.4)", "oklch(39% 0.088 183.4)", "oklch(51% 0.088 183.4)", "oklch(63% 0.088 183.4)", "oklch(75% 0.088 183.4)", "oklch(87% 0.088 183.4)", "oklch(95% 0.088 183.4)"] },
+      "brand-strong": { "role": "primary", "displayName": "Deep Mineral Teal / 深矿物青绿", "tonalRamp": ["oklch(15% 0.074 184.6)", "oklch(27% 0.074 184.6)", "oklch(39% 0.074 184.6)", "oklch(51% 0.074 184.6)", "oklch(63% 0.074 184.6)", "oklch(75% 0.074 184.6)", "oklch(87% 0.074 184.6)", "oklch(95% 0.074 184.6)"] },
+      "brand-soft": { "role": "primary", "displayName": "Pale Teal Wash / 淡青绿洗色", "tonalRamp": ["oklch(15% 0.016 177.1)", "oklch(27% 0.016 177.1)", "oklch(39% 0.016 177.1)", "oklch(51% 0.016 177.1)", "oklch(63% 0.016 177.1)", "oklch(75% 0.016 177.1)", "oklch(87% 0.016 177.1)", "oklch(95% 0.016 177.1)"] },
+      "brand-border": { "role": "primary", "displayName": "Teal Keyline / 青绿边线", "tonalRamp": ["oklch(15% 0.045 180.3)", "oklch(27% 0.045 180.3)", "oklch(39% 0.045 180.3)", "oklch(51% 0.045 180.3)", "oklch(63% 0.045 180.3)", "oklch(75% 0.045 180.3)", "oklch(87% 0.045 180.3)", "oklch(95% 0.045 180.3)"] },
+      "action": { "role": "primary", "displayName": "Action Teal / 行动青绿", "tonalRamp": ["oklch(15% 0.088 183.4)", "oklch(27% 0.088 183.4)", "oklch(39% 0.088 183.4)", "oklch(51% 0.088 183.4)", "oklch(63% 0.088 183.4)", "oklch(75% 0.088 183.4)", "oklch(87% 0.088 183.4)", "oklch(95% 0.088 183.4)"] },
+      "action-strong": { "role": "primary", "displayName": "Deep Action Teal / 深行动青绿", "tonalRamp": ["oklch(15% 0.074 184.6)", "oklch(27% 0.074 184.6)", "oklch(39% 0.074 184.6)", "oklch(51% 0.074 184.6)", "oklch(63% 0.074 184.6)", "oklch(75% 0.074 184.6)", "oklch(87% 0.074 184.6)", "oklch(95% 0.074 184.6)"] },
+      "action-soft": { "role": "primary", "displayName": "Action Wash / 行动洗色", "tonalRamp": ["oklch(15% 0.014 180.7)", "oklch(27% 0.014 180.7)", "oklch(39% 0.014 180.7)", "oklch(51% 0.014 180.7)", "oklch(63% 0.014 180.7)", "oklch(75% 0.014 180.7)", "oklch(87% 0.014 180.7)", "oklch(95% 0.014 180.7)"] },
+      "success": { "role": "success", "displayName": "Verified Green / 已证实绿", "tonalRamp": ["oklch(15% 0.137 150.1)", "oklch(27% 0.137 150.1)", "oklch(39% 0.137 150.1)", "oklch(51% 0.137 150.1)", "oklch(63% 0.137 150.1)", "oklch(75% 0.137 150.1)", "oklch(87% 0.137 150.1)", "oklch(95% 0.137 150.1)"] },
+      "success-soft": { "role": "success", "displayName": "Verified Wash / 已证实洗色", "tonalRamp": ["oklch(15% 0.018 155.8)", "oklch(27% 0.018 155.8)", "oklch(39% 0.018 155.8)", "oklch(51% 0.018 155.8)", "oklch(63% 0.018 155.8)", "oklch(75% 0.018 155.8)", "oklch(87% 0.018 155.8)", "oklch(95% 0.018 155.8)"] },
+      "warning": { "role": "warning", "displayName": "Review Amber / 待复核琥珀", "tonalRamp": ["oklch(15% 0.131 52.6)", "oklch(27% 0.131 52.6)", "oklch(39% 0.131 52.6)", "oklch(51% 0.131 52.6)", "oklch(63% 0.131 52.6)", "oklch(75% 0.131 52.6)", "oklch(87% 0.131 52.6)", "oklch(95% 0.131 52.6)"] },
+      "warning-soft": { "role": "warning", "displayName": "Review Wash / 待复核洗色", "tonalRamp": ["oklch(15% 0.021 95.3)", "oklch(27% 0.021 95.3)", "oklch(39% 0.021 95.3)", "oklch(51% 0.021 95.3)", "oklch(63% 0.021 95.3)", "oklch(75% 0.021 95.3)", "oklch(87% 0.021 95.3)", "oklch(95% 0.021 95.3)"] },
+      "danger": { "role": "danger", "displayName": "Blocked Red / 已阻断红", "tonalRamp": ["oklch(15% 0.182 29.5)", "oklch(27% 0.182 29.5)", "oklch(39% 0.182 29.5)", "oklch(51% 0.182 29.5)", "oklch(63% 0.182 29.5)", "oklch(75% 0.182 29.5)", "oklch(87% 0.182 29.5)", "oklch(95% 0.182 29.5)"] },
+      "danger-soft": { "role": "danger", "displayName": "Blocked Wash / 已阻断洗色", "tonalRamp": ["oklch(15% 0.015 12.4)", "oklch(27% 0.015 12.4)", "oklch(39% 0.015 12.4)", "oklch(51% 0.015 12.4)", "oklch(63% 0.015 12.4)", "oklch(75% 0.015 12.4)", "oklch(87% 0.015 12.4)", "oklch(95% 0.015 12.4)"] },
+      "focus-ring": { "role": "focus", "displayName": "Teal Focus Ring / 青绿焦点环", "tonalRamp": ["oklch(15% 0.088 183.4 / .25)", "oklch(27% 0.088 183.4 / .25)", "oklch(39% 0.088 183.4 / .25)", "oklch(51% 0.088 183.4 / .25)", "oklch(63% 0.088 183.4 / .25)", "oklch(75% 0.088 183.4 / .25)", "oklch(87% 0.088 183.4 / .25)", "oklch(95% 0.088 183.4 / .25)"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Safety Display / 安全结论大字", "purpose": "Core protection outcome on the security overview only." },
+      "headline": { "displayName": "Page Headline / 页面标题", "purpose": "Top-level titles for product routes." },
+      "title": { "displayName": "Panel Title / 面板标题", "purpose": "Major panel and section headings." },
+      "body": { "displayName": "Interface Body / 界面正文", "purpose": "Primary explanations and sustained reading." },
+      "control": { "displayName": "Control Text / 控件文字", "purpose": "Search fields, form values, and routine operational copy." },
+      "button": { "displayName": "Button Label / 按钮标签", "purpose": "Direct, result-oriented actions." },
+      "label": { "displayName": "Evidence Label / 证据标签", "purpose": "States, field names, navigation, and compact metadata." },
+      "code": { "displayName": "Evidence Mono / 证据等宽", "purpose": "Commands, paths, identifiers, arguments, and raw evidence." }
+    },
+    "shadows": [
+      { "name": "floating", "value": "0 14px 34px rgba(18, 48, 42, .14)", "purpose": "Floating notices and temporarily suspended controls." },
+      { "name": "dialog", "value": "0 28px 72px rgba(18, 42, 37, .22)", "purpose": "Approval, blocked-action, and user-input dialogs." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(.16, 1, .3, 1)", "purpose": "Drawer, disclosure, and compact state transitions; reduced-motion collapses duration to near-zero." }
+    ],
+    "breakpoints": [
+      { "name": "inspector-overlay", "value": "1439px" },
+      { "name": "workbench-drawer", "value": "1039px" },
+      { "name": "bottom-navigation", "value": "760px" },
+      { "name": "compact-touch", "value": "700px" },
+      { "name": "extra-compact", "value": "420px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single advancing or confirming action in a local task area.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">查看处置依据</button>",
+      "css": ".ds-btn-primary { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; padding: 0 14px; border: 1px solid var(--action); border-radius: var(--radius-sm); color: #fff; background: var(--action); font-family: var(--font-ui); font-size: 13px; font-weight: 600; cursor: pointer; transition: color 140ms ease, border-color 140ms ease, background 140ms ease, transform 140ms ease; } .ds-btn-primary:hover { border-color: var(--action-strong); background: var(--action-strong); } .ds-btn-primary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:disabled { opacity: .48; cursor: not-allowed; transform: none; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A bordered action for viewing, navigating, or deferring commitment.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">查看完整图</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); background: var(--panel); font-family: var(--font-ui); font-size: 13px; font-weight: 600; cursor: pointer; transition: color 140ms ease, border-color 140ms ease, background 140ms ease, transform 140ms ease; } .ds-btn-secondary:hover { border-color: var(--brand-border); background: var(--panel-soft); } .ds-btn-secondary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; } .ds-btn-secondary:active { transform: translateY(1px); } .ds-btn-secondary:disabled { opacity: .48; cursor: not-allowed; transform: none; }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "input-search",
+      "description": "A compact bordered field for narrowing local evidence without changing scope.",
+      "html": "<label class=\"ds-search\"><span class=\"ds-search-label\">搜索证据</span><svg aria-hidden=\"true\" width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><circle cx=\"10.5\" cy=\"10.5\" r=\"5.5\"/><path d=\"m14.5 14.5 4 4\"/></svg><input type=\"search\" placeholder=\"搜索调用、路径或策略\"></label>",
+      "css": ".ds-search { display: flex; width: 320px; max-width: 100%; height: 40px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-muted); background: var(--panel); font-family: var(--font-ui); transition: border-color 140ms ease, box-shadow 140ms ease; } .ds-search:hover { border-color: var(--border-strong); } .ds-search:focus-within { border-color: var(--action); box-shadow: 0 0 0 3px rgba(12, 118, 107, .09); } .ds-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; } .ds-search svg { flex: 0 0 auto; } .ds-search input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--text); background: transparent; font-family: inherit; font-size: 13px; } .ds-search input::placeholder { color: var(--text-soft); }"
+    },
+    {
+      "name": "Status Pills",
+      "kind": "chip",
+      "refersTo": "status-neutral",
+      "description": "Text-first semantic state labels; color supports but never replaces the words.",
+      "html": "<div class=\"ds-status-set\"><span class=\"ds-status ds-status-neutral\"><i></i>正在连接</span><span class=\"ds-status ds-status-success\"><i></i>已观察事实</span><span class=\"ds-status ds-status-warning\"><i></i>待复核</span><span class=\"ds-status ds-status-danger\"><i></i>已阻断</span></div>",
+      "css": ".ds-status-set { display: flex; flex-wrap: wrap; gap: 8px; font-family: var(--font-ui); } .ds-status { display: inline-flex; min-height: 24px; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; } .ds-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .ds-status-neutral { color: var(--text-muted); background: var(--panel-soft); } .ds-status-success { color: var(--success); background: var(--success-soft); } .ds-status-warning { color: var(--warning); background: var(--warning-soft); } .ds-status-danger { color: var(--danger); background: var(--danger-soft); }"
+    },
+    {
+      "name": "Panel Card",
+      "kind": "card",
+      "refersTo": "panel-card",
+      "description": "A calm white container for one coherent safety or evidence section.",
+      "html": "<section class=\"ds-panel-card\"><header><div><h3>保护链路</h3><p>每一层都给出当前真实状态</p></div><span>本地</span></header><div class=\"ds-panel-row\"><strong>执行前策略门</strong><small>强制阻断已开启</small></div></section>",
+      "css": ".ds-panel-card { width: 420px; max-width: 100%; padding: 22px; border: 1px solid var(--border); border-radius: var(--radius-lg); color: var(--text); background: var(--panel); font-family: var(--font-ui); } .ds-panel-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; } .ds-panel-card h3 { margin: 0; font-size: 18px; line-height: 1.3; } .ds-panel-card p { margin: 5px 0 0; color: var(--text-muted); font-size: 13px; } .ds-panel-card header > span { padding: 3px 8px; border-radius: 999px; color: var(--success); background: var(--success-soft); font-size: 11px; font-weight: 600; } .ds-panel-row { display: grid; gap: 2px; padding: 14px 0 0; border-top: 1px solid var(--border); } .ds-panel-row strong { font-size: 13px; } .ds-panel-row small { color: var(--text-muted); font-size: 11px; }"
+    },
+    {
+      "name": "Product Navigation Rail",
+      "kind": "nav",
+      "refersTo": "navigation-item-active",
+      "description": "The deep-green local product anchor with explicit default, hover, and active states.",
+      "html": "<nav class=\"ds-product-nav\" aria-label=\"灵眸主导航\"><button class=\"ds-nav-item ds-nav-active\" type=\"button\" aria-current=\"page\"><svg aria-hidden=\"true\" width=\"21\" height=\"21\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M6 4.5h12v15H6Z\"/><path d=\"M9 8h6M9 11.5h6M9 15h4\"/></svg><span><strong>安全总览</strong><small>保护状态</small></span></button><button class=\"ds-nav-item\" type=\"button\"><svg aria-hidden=\"true\" width=\"21\" height=\"21\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M4 7.5h3l1.6-3 3.1 15 2.2-11 1.8 5.5H20\"/><path d=\"M4 20h16\"/></svg><span><strong>系统调用</strong><small>进程证据</small></span></button></nav>",
+      "css": ".ds-product-nav { display: grid; width: 112px; align-content: start; gap: 8px; padding: 10px; background: #0d2b27; font-family: var(--font-ui); } .ds-nav-item { display: grid; min-height: 74px; justify-items: center; gap: 6px; padding: 10px 5px; border: 1px solid transparent; border-radius: 14px; color: #b9d0ca; background: transparent; cursor: pointer; text-align: center; transition: color 150ms ease, background 150ms ease, border-color 150ms ease; } .ds-nav-item:hover { color: #fff; background: #173c36; } .ds-nav-item:focus-visible { outline: 3px solid rgba(102, 213, 154, .42); outline-offset: 2px; } .ds-nav-item.ds-nav-active { color: #effff9; border-color: #35675e; background: #194a42; } .ds-nav-item span { display: grid; line-height: 1.15; } .ds-nav-item strong { font-size: 13px; font-weight: 600; } .ds-nav-item small { margin-top: 3px; color: #9fc4bb; font-size: 11px; } .ds-nav-active small { color: #b9ded5; }"
+    },
+    {
+      "name": "Activity Evidence Card",
+      "kind": "custom",
+      "refersTo": "activity-card",
+      "description": "One keyboard-selectable boundary joining an Agent action, safety state, source, and evidence entry point.",
+      "html": "<article class=\"ds-activity-card\" tabindex=\"0\"><span class=\"ds-activity-icon\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M12 3.5 19 6v5.2c0 4.2-2.65 7.35-7 9.3-4.35-1.95-7-5.1-7-9.3V6Z\"/><path d=\"m8.7 12 2.1 2.1 4.5-4.5\"/></svg></span><div class=\"ds-activity-content\"><header><div><h3>支付凭据外发已在执行前阻断</h3><time>16:18:05</time></div><span class=\"ds-activity-status\">已阻断</span></header><p>危险操作未启动，可按需查看命令、策略和本地证据。</p><footer><span>来源：策略门</span><button type=\"button\">查看处置依据</button></footer></div></article>",
+      "css": ".ds-activity-card { display: grid; width: 560px; max-width: 100%; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text); background: var(--panel); font-family: var(--font-ui); cursor: pointer; transition: border-color 140ms ease, background 140ms ease; } .ds-activity-card:hover { border-color: var(--border-strong); } .ds-activity-card:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; } .ds-activity-card.ds-selected { border-color: var(--action); background: var(--action-soft); } .ds-activity-icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 9px; color: var(--brand-strong); background: var(--brand-soft); } .ds-activity-content { min-width: 0; } .ds-activity-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; } .ds-activity-card h3 { margin: 0; font-size: 15px; line-height: 1.4; } .ds-activity-card time { color: var(--text-muted); font-size: 12px; } .ds-activity-status { flex: 0 0 auto; padding: 2px 8px; border-radius: 999px; color: var(--danger); background: var(--danger-soft); font-size: 12px; font-weight: 600; } .ds-activity-card p { margin: 10px 0 0; font-size: 13px; line-height: 1.6; } .ds-activity-card footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); } .ds-activity-card footer > span { color: var(--text-muted); font-size: 12px; } .ds-activity-card footer button { padding: 2px; border: 0; color: var(--action); background: transparent; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; } .ds-activity-card footer button:hover { color: var(--action-strong); text-decoration: underline; text-underline-offset: 3px; } .ds-activity-card footer button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }"
+    },
+    {
+      "name": "Warning Notice",
+      "kind": "custom",
+      "refersTo": "notice-warning",
+      "description": "An in-flow evidence gap or degraded-state notice with a visible next step.",
+      "html": "<aside class=\"ds-warning-notice\" role=\"status\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M12 3.5 21 19H3Z\"/><path d=\"M12 8v5\"/><path d=\"M12 16.2v.1\"/></svg><div><strong>证据仍有缺口</strong><p>当前只能证明已记录的关系，不能推断未观察到的访问。</p></div><button type=\"button\">查看边界</button></aside>",
+      "css": ".ds-warning-notice { display: flex; width: 620px; max-width: 100%; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid #f5d5a4; border-radius: var(--radius-sm); color: #92400e; background: var(--warning-soft); font-family: var(--font-ui); font-size: 13px; } .ds-warning-notice svg { flex: 0 0 auto; margin-top: 2px; } .ds-warning-notice div { flex: 1; } .ds-warning-notice strong { font-size: 13px; } .ds-warning-notice p { margin: 3px 0 0; font-size: 12px; line-height: 1.55; } .ds-warning-notice button { flex: 0 0 auto; padding: 2px; border: 0; color: inherit; background: transparent; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; } .ds-warning-notice button:hover { text-decoration: underline; text-underline-offset: 3px; } .ds-warning-notice button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Local Evidence Desk / 本地证据案头",
+    "overview": "灵眸像一张安静的本地安全案头：深绿导航稳定地标出产品边界，浅矿物画布承接工作，白色描边面板把安全结论、Agent 动作与证据组织在同一视野中。它不是云端控制台，也不借企业规模感建立权威；可信感来自清楚、克制、可核对的本机状态。\n\n界面先用普通中文说明“是否安全、发生了什么、系统做了什么”，再按需展开协议、系统调用或原始事件。信息密度可以随操作任务提高，但三栏系统调用台、调查阶段链或时间回放等页面专属编排仍由各自 surface brief 管理，不是全局模板。",
+    "keyCharacteristics": [
+      "深绿导航锚定本地、单用户的安全工作台。",
+      "浅矿物底色与白色描边面板承担主体信息。",
+      "安全结论先于协议、系统调用或原始事件细节。",
+      "色彩表达状态，但文字、图标和结构必须同时表达。",
+      "视觉密度服从任务；页面专属编排留在各自 surface brief。"
+    ],
+    "rules": [
+      { "name": "The Evidence Before Saturation Rule", "body": "大多数面积留给中性与柔和色阶，饱和色只标记行动、关联或真实状态。", "section": "colors" },
+      { "name": "The State Has Words Rule", "body": "安全、待复核、阻断、断开与不可用状态必须同时有明确文字，并在需要时配合图标或结构，不能只换颜色。", "section": "colors" },
+      { "name": "The Plain Chinese First Rule", "body": "标题和首层说明先写用户能理解的安全结果；协议名、策略编号与 syscall 名称作为证据层出现。", "section": "typography" },
+      { "name": "The Flat-by-Default Rule", "body": "先用画布、面板、柔和面和边线表达结构；只有真正离开文档流或必须压住背景的对象才获得阴影。", "section": "elevation" },
+      { "name": "The Evidence on Demand Rule", "body": "首层组件给出安全结果、对象、原因和恢复动作；原始命令、路径、参数与事件正文通过明确的查看操作展开。", "section": "components" }
+    ],
+    "dos": [
+      "Do 先展示安全状态、受影响动作、原因与可恢复路径，再提供协议或原始证据。",
+      "Do 使用 IBM Plex Sans SC、8px 间距节奏、8/12/16px 基础圆角和一像素矿物边线维持一致性。",
+      "Do 让安全状态同时依靠文字、图标或结构表达，并保留清晰的键盘焦点。",
+      "Do 对动态效果提供 reduced-motion 路径，并让移动端主要操作达到至少 44px。",
+      "Do 如实标注本地、单用户、可证明与不可证明的边界。"
+    ],
+    "donts": [
+      "Don't 把颜色作为安全、待复核、阻断、断开或不可用状态的唯一线索。",
+      "Don't 用企业控制台、云端规模、多用户协作或客户成果的视觉与文案暗示扩张当前产品事实。",
+      "Don't 把系统调用台的密度、进程编排或调查回放的阶段链升级为所有页面都必须遵守的全局构图。",
+      "Don't 用装饰性渐变、厚重阴影、超大圆角或泛滥卡片覆盖安静的证据层级。",
+      "Don't 暗示可读取隐藏推理内容；技术细节必须来自真实可用的本地证据。"
+    ]
+  }
+}

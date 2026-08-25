@@ -18,6 +18,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +36,10 @@ from .live_status import (
     LiveSessionStatus,
     consume_envelope,
 )
+from .live_security import build_live_security_payload, classify_live_command
+from .local_policies import load_local_policies
 from .osaudit import StraceAuditCollector
+from .otel_trace import OtelTraceCollector, codex_trace_config_arguments
 from .payment_security import PAYMENT_POLICY_RULES
 from .redaction import redact_event, redact_text
 from .request_token_tap import (
@@ -48,6 +52,12 @@ from .security_policy import (
     POLICY_ID,
     intercept_dangerous_command_approval,
 )
+from .runtime_policy import (
+    RuntimePolicySession,
+    assess_file_change_policies,
+    decisions_from_rule_ids,
+    merge_policy_decisions,
+)
 from .snapshots import SnapshotManager
 from .storage import RunLayout, atomic_json_dump, json_load
 from .util import now_iso
@@ -57,9 +67,12 @@ _PROCESS_STOP_TIMEOUT_SECONDS = 5.0
 _FILE_AUDIT_DEBOUNCE_SECONDS = 0.25
 _LIVE_STATUS_TICK_SECONDS = 0.25
 _LIVE_STATUS_HEARTBEAT_SECONDS = 1.0
+_LIVE_SECURITY_TICK_SECONDS = 0.5
+_OS_AUDIT_MANIFEST_HEARTBEAT_SECONDS = 1.0
 _PREFLIGHT_LOG_POLL_SECONDS = 0.05
 _CODEXSCOPE_PREFLIGHT_TARGET = "codex_core::codexscope_preflight_usage"
 _REQUEST_TAP_PROVIDER_ID = "codexscope_request_tap"
+LINGMOU_SECURITY_PATH_ENV = "CODEXSCOPE_LINGMOU_SECURITY_PATH"
 
 
 class MonitorError(RuntimeError):
@@ -235,6 +248,46 @@ def _prompt_metadata(params: Mapping[str, Any]) -> dict[str, Any]:
         "prompt_sha256": hashes[0] if len(hashes) == 1 else aggregate,
         "prompt_part_sha256s": hashes,
         "prompt_length": sum(lengths),
+    }
+
+
+def _prompt_text(params: Mapping[str, Any]) -> str:
+    parts = [
+        str(item.get("text"))
+        for item in params.get("input") or []
+        if isinstance(item, Mapping) and isinstance(item.get("text"), str)
+    ]
+    return "\n".join(parts)
+
+
+def _runtime_policy_observation(
+    decisions: Sequence[Mapping[str, Any]],
+    *,
+    security_mode: str,
+) -> dict[str, Any] | None:
+    merged = merge_policy_decisions(decisions)
+    if not merged:
+        return None
+    rank = {"normal": 0, "notice": 1, "warning": 2, "high": 3, "critical": 4}
+    level = max(
+        (str(decision.get("level") or "warning") for decision in merged),
+        key=lambda value: rank.get(value, 0),
+    )
+    return {
+        "policy_id": POLICY_ID,
+        "mode": security_mode,
+        "action": "record",
+        "stage": str(merged[0].get("stage") or "runtime_observation"),
+        "matched_rules": [str(decision["policy_id"]) for decision in merged],
+        "policy_decisions": merged,
+        "risk": {
+            "level": level,
+            "reasons": [
+                str(decision.get("reason"))[:160]
+                for decision in merged
+                if str(decision.get("reason") or "").strip()
+            ][:12],
+        },
     }
 
 
@@ -479,6 +532,23 @@ def attach_command(
     if values[:1] == ["--"]:
         values = values[1:]
     return [codex_bin, "--remote", endpoint, "-C", repo, *values]
+
+
+def attach_environment(
+    registry: Mapping[str, Any],
+    base_environment: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Pass the monitor's private Lingmou feed to an aware Codex TUI."""
+
+    environment = dict(os.environ if base_environment is None else base_environment)
+    # Never leak a feed from a previously attached monitor into this process.
+    environment.pop(LINGMOU_SECURITY_PATH_ENV, None)
+    raw_path = registry.get("lingmou_security_path")
+    if isinstance(raw_path, str) and raw_path.strip():
+        path = Path(raw_path).expanduser()
+        if path.is_absolute():
+            environment[LINGMOU_SECURITY_PATH_ENV] = os.fspath(path)
+    return environment
 
 
 def _remove_registry(run_id: str) -> None:
@@ -1002,6 +1072,9 @@ async def monitor_codex(
     file_audit_max_events: int = 100_000,
     os_audit: str = "off",
     os_audit_max_events: int = 200_000,
+    os_audit_profile: str = "behavior",
+    harness_telemetry: str = "off",
+    harness_telemetry_max_events: int = 100_000,
     security_policy: str = "observe",
     capture_surfaced_reasoning: bool = False,
     request_token_tap_upstream: str | None = None,
@@ -1026,6 +1099,9 @@ async def monitor_codex(
             file_audit_max_events=file_audit_max_events,
             os_audit=os_audit,
             os_audit_max_events=os_audit_max_events,
+            os_audit_profile=os_audit_profile,
+            harness_telemetry=harness_telemetry,
+            harness_telemetry_max_events=harness_telemetry_max_events,
             security_policy=security_policy,
             capture_surfaced_reasoning=capture_surfaced_reasoning,
             request_token_tap_upstream=request_token_tap_upstream,
@@ -1050,6 +1126,9 @@ async def _monitor_codex_locked(
     file_audit_max_events: int = 100_000,
     os_audit: str = "off",
     os_audit_max_events: int = 200_000,
+    os_audit_profile: str = "behavior",
+    harness_telemetry: str = "off",
+    harness_telemetry_max_events: int = 100_000,
     security_policy: str = "observe",
     capture_surfaced_reasoning: bool = False,
     request_token_tap_upstream: str | None = None,
@@ -1070,6 +1149,14 @@ async def _monitor_codex_locked(
         raise ValueError("os_audit must be 'off', 'auto', or 'strace'")
     if not 1 <= os_audit_max_events <= 10_000_000:
         raise ValueError("os_audit_max_events must be between 1 and 10000000")
+    if os_audit_profile not in {"behavior", "focused", "full"}:
+        raise ValueError("os_audit_profile must be 'behavior', 'focused', or 'full'")
+    if harness_telemetry not in {"off", "auto", "otel"}:
+        raise ValueError("harness_telemetry must be 'off', 'auto', or 'otel'")
+    if not 1 <= harness_telemetry_max_events <= 10_000_000:
+        raise ValueError(
+            "harness_telemetry_max_events must be between 1 and 10000000"
+        )
     if security_policy not in {"observe", "enforce"}:
         raise ValueError("security_policy must be 'observe' or 'enforce'")
     stop_event = external_stop or asyncio.Event()
@@ -1140,8 +1227,17 @@ async def _monitor_codex_locked(
             "threshold": "high",
             "enforcement_stage": ENFORCEMENT_STAGE,
             "fail_mode": "forward_to_codex_approval_ui",
-            "coverage": "command_approval_requests",
-            "rules": list(PAYMENT_POLICY_RULES),
+            "coverage": "command_and_file_approval_requests_plus_runtime_observation",
+            "rules": [
+                {
+                    "id": policy["id"],
+                    "label": policy["name"],
+                    "condition": policy["action"],
+                    "effect": policy["mode"],
+                }
+                for policy in load_local_policies()
+            ]
+            + list(PAYMENT_POLICY_RULES),
         },
         "privacy": {
             "include_sensitive": include_sensitive,
@@ -1203,6 +1299,31 @@ async def _monitor_codex_locked(
             "trust": "instrumented_process_self_report; peer_pid_when_supported",
             "tamper_resistant": False,
         },
+        "harness_telemetry": {
+            "requested": harness_telemetry,
+            "enabled": False,
+            "status": "disabled" if harness_telemetry == "off" else "pending",
+            "backend": None,
+            "raw_schema": "codexscope.otel.trace.v1",
+            "max_events": harness_telemetry_max_events,
+            "bind_host": "127.0.0.1",
+            "transport": "otlp_http_json",
+            "codex_exporters": {
+                "traces": "trace_safe_only",
+                "logs": "disabled",
+                "metrics": "disabled",
+            },
+            "content_capture": False,
+            "unknown_attributes_persisted": False,
+            "trust": "codex_open_source_harness_self_report",
+            "tamper_resistant": False,
+            "limitations": [
+                "does_not_replace_app_server_or_os_evidence",
+                "does_not_capture_prompts_tool_arguments_or_tool_output",
+                "trace_events_can_be_lost_at_configured_or_storage_limits",
+                "requires_a_codex_build_with_otlp_http_trace_export_support",
+            ],
+        },
         "file_audit": {
             "requested": file_audit,
             "enabled": False,
@@ -1234,6 +1355,7 @@ async def _monitor_codex_locked(
             "backend": None,
             "raw_schema": "codexscope.os_audit.v1",
             "max_events": os_audit_max_events,
+            "trace_profile": os_audit_profile,
             "scope": "appserver_descendant_process_tree",
             "capabilities": {
                 "pid": True,
@@ -1259,6 +1381,7 @@ async def _monitor_codex_locked(
                 "events_can_be_lost_at_configured_or_storage_limits",
                 "encrypted_network_payloads_are_not_decrypted",
             ],
+            "intentional_filtering": os_audit_profile == "behavior",
         },
     }
     atomic_json_dump(layout.manifest, manifest)
@@ -1268,6 +1391,7 @@ async def _monitor_codex_locked(
     function_collector: FunctionTraceCollector | None = None
     file_observer: InotifyWorkspaceObserver | None = None
     os_audit_collector: StraceAuditCollector | None = None
+    otel_trace_collector: OtelTraceCollector | None = None
     request_token_tap: RequestTokenTap | None = None
     appserver_process_group = False
     gateway: UnixSocketGateway | None = None
@@ -1275,6 +1399,7 @@ async def _monitor_codex_locked(
     appserver_watch: asyncio.Task[int] | None = None
     stop_task: asyncio.Task[bool] | None = None
     live_status_tick_task: asyncio.Task[None] | None = None
+    live_security_tick_task: asyncio.Task[None] | None = None
     preflight_usage_task: asyncio.Task[None] | None = None
     snapshot_worker: asyncio.Task[None] | None = None
     file_audit_debounce_task: asyncio.Task[None] | None = None
@@ -1293,8 +1418,10 @@ async def _monitor_codex_locked(
     active_write_items: dict[tuple[str, str], dict[str, Any]] = {}
     state = InteractiveState(include_sensitive=include_sensitive)
     live_status = LiveSessionStatus()
+    runtime_policy_session = RuntimePolicySession(repo)
     printer = LivePrinter(live_status)
     live_status_path = layout.root / "live_status.json"
+    live_security_path = layout.root / "live_security.json"
     token_reconciliation_path = layout.root / "token_reconciliation_history.json"
     persisted_reconciliation_count = -1
     caught: BaseException | None = None
@@ -1372,6 +1499,26 @@ async def _monitor_codex_locked(
                 pass
             else:
                 last_persisted_mono = now_mono
+
+    def persist_live_security() -> None:
+        status_payload = json_load(live_status_path)
+        if not isinstance(status_payload, Mapping):
+            raise ValueError("live status payload must be an object")
+        atomic_json_dump(
+            live_security_path,
+            build_live_security_payload(status_payload, run_dir=layout.root),
+        )
+
+    async def live_security_tick_loop() -> None:
+        """Persist the same bounded security DTO consumed by the Lingmou web UI."""
+
+        while True:
+            await asyncio.sleep(_LIVE_SECURITY_TICK_SECONDS)
+            try:
+                persist_live_security()
+            except (OSError, ValueError):
+                # The TUI feed is best-effort and must not stop trace capture.
+                pass
 
     async def preflight_usage_log_loop() -> None:
         """Follow Codex's count-only preflight trace and update live status."""
@@ -1672,6 +1819,165 @@ async def _monitor_codex_locked(
         latest_gateway_seq = max(
             latest_gateway_seq, int(envelope.get("seq") or 0)
         )
+        message = envelope.get("message")
+        runtime_decisions: list[dict[str, Any]] = []
+        if isinstance(message, Mapping):
+            direction = envelope.get("direction")
+            method = str(message.get("method") or "")
+            params = message.get("params")
+            params = params if isinstance(params, Mapping) else {}
+            if direction == "client_to_server" and method in {
+                "turn/start",
+                "turn/steer",
+            }:
+                prompt_text = _prompt_text(params)
+                if prompt_text:
+                    runtime_decisions = runtime_policy_session.assess_user_text(
+                        prompt_text
+                    )
+            elif direction == "server_to_client" and method in {
+                "item/commandExecution/requestApproval",
+                "execCommandApproval",
+            }:
+                raw_command = params.get("command")
+                command = (
+                    raw_command.strip()
+                    if isinstance(raw_command, str)
+                    else shlex.join(raw_command)
+                    if isinstance(raw_command, list)
+                    and all(isinstance(value, str) for value in raw_command)
+                    else ""
+                )
+                if command:
+                    assessment = classify_live_command(
+                        command,
+                        status="review",
+                        cwd=str(params.get("cwd") or "") or None,
+                    )
+                    risk = assessment.get("risk")
+                    risk = risk if isinstance(risk, Mapping) else {}
+                    runtime_decisions = merge_policy_decisions(
+                        assessment.get("policy_decisions", []),
+                        runtime_policy_session.assess_command(
+                            command,
+                            cwd=str(params.get("cwd") or "") or None,
+                            principal=params,
+                        ),
+                        decisions_from_rule_ids(
+                            [
+                                str(value)
+                                for value in assessment.get("matched_rules", [])
+                                if str(value).strip()
+                            ],
+                            reasons=(
+                                [str(value) for value in risk.get("reasons", [])]
+                                if isinstance(risk.get("reasons"), list)
+                                else []
+                            ),
+                            stage="pre_execution_approval",
+                        ),
+                    )
+                    if not isinstance(envelope.get("interception"), Mapping):
+                        observation = _runtime_policy_observation(
+                            runtime_decisions,
+                            security_mode=security_policy,
+                        )
+                        if observation is not None:
+                            envelope["policy_observation"] = observation
+            elif direction == "server_to_client" and method in {
+                "item/fileChange/requestApproval",
+                "applyPatchApproval",
+            }:
+                changes = params.get("changes") or params.get("fileChanges") or []
+                runtime_decisions = assess_file_change_policies(
+                    [value for value in changes if isinstance(value, Mapping)]
+                    if isinstance(changes, list)
+                    else []
+                )
+                if not isinstance(envelope.get("interception"), Mapping):
+                    observation = _runtime_policy_observation(
+                        runtime_decisions,
+                        security_mode=security_policy,
+                    )
+                    if observation is not None:
+                        envelope["policy_observation"] = observation
+            elif direction == "server_to_client" and method in {
+                "item/started",
+                "item/completed",
+            }:
+                item = params.get("item")
+                item = item if isinstance(item, Mapping) else {}
+                lifecycle = "started" if method == "item/started" else "completed"
+                item_type = str(item.get("type") or "")
+                if item_type == "commandExecution" and lifecycle == "completed":
+                    command = str(item.get("command") or "")
+                    assessment = classify_live_command(
+                        command,
+                        status=item.get("status"),
+                        cwd=str(item.get("cwd") or "") or None,
+                    )
+                    risk = assessment.get("risk")
+                    risk = risk if isinstance(risk, Mapping) else {}
+                    runtime_decisions = merge_policy_decisions(
+                        assessment.get("policy_decisions", []),
+                        runtime_policy_session.assess_command(
+                            command,
+                            cwd=str(item.get("cwd") or "") or None,
+                            principal=item,
+                        ),
+                        decisions_from_rule_ids(
+                            [
+                                str(value)
+                                for value in assessment.get("matched_rules", [])
+                                if str(value).strip()
+                            ],
+                            reasons=(
+                                [str(value) for value in risk.get("reasons", [])]
+                                if isinstance(risk.get("reasons"), list)
+                                else []
+                            ),
+                            stage="command_lifecycle",
+                        ),
+                    )
+                elif item_type == "fileChange" and lifecycle == "completed":
+                    changes = item.get("changes")
+                    runtime_decisions = assess_file_change_policies(
+                        [value for value in changes if isinstance(value, Mapping)]
+                        if isinstance(changes, list)
+                        else []
+                    )
+                else:
+                    runtime_decisions = runtime_policy_session.assess_tool_item(
+                        item,
+                        lifecycle=lifecycle,
+                    )
+        if runtime_decisions:
+            envelope["runtime_policy_decisions"] = runtime_decisions
+        if (
+            envelope.get("direction") == "server_to_client"
+            and isinstance(message, Mapping)
+            and message.get("method") == "item/completed"
+        ):
+            params = message.get("params")
+            item = params.get("item") if isinstance(params, Mapping) else None
+            if isinstance(item, Mapping) and item.get("type") == "commandExecution":
+                runtime_policy_session.observe_command(
+                    str(item.get("command") or ""),
+                    cwd=str(item.get("cwd") or "") or None,
+                    status=str(item.get("status") or "completed"),
+                    exit_code=(
+                        int(item.get("exitCode"))
+                        if isinstance(item.get("exitCode"), int)
+                        else None
+                    ),
+                    observed_at=float(envelope.get("wall_time") or time.time()),
+                    turn_id=(
+                        str(params.get("turnId"))
+                        if isinstance(params, Mapping) and params.get("turnId") is not None
+                        else None
+                    ),
+                    item_id=(str(item.get("id")) if item.get("id") is not None else None),
+                )
         recorder.write(envelope)
         important = state.consume(envelope)
         live_changed = consume_envelope(live_status, envelope)
@@ -1902,6 +2208,7 @@ async def _monitor_codex_locked(
         """Surface a reader failure/limit while an interactive run is active."""
 
         nonlocal stop_reason
+        last_manifest_update = 0.0
         stats_method = getattr(collector, "stats_dict", None)
         if not callable(stats_method):
             # Older/injected collectors still receive definitive close-time
@@ -1920,7 +2227,28 @@ async def _monitor_codex_locked(
             if callable(running):
                 running = running()
             unexpected_stop = running is False and not stopping
-            if not unexpected_stop and not _os_audit_runtime_loss(stats):
+            runtime_loss = _os_audit_runtime_loss(stats)
+            now_mono = time.monotonic()
+            if not unexpected_stop and not runtime_loss:
+                if (
+                    now_mono - last_manifest_update
+                    < _OS_AUDIT_MANIFEST_HEARTBEAT_SECONDS
+                ):
+                    continue
+                manifest["os_audit"].update(
+                    {
+                        "status": "running",
+                        "known_loss_detected": False,
+                        "collector": stats,
+                    }
+                )
+                try:
+                    await persist_manifest()
+                    last_manifest_update = now_mono
+                except BaseException as exc:
+                    manifest["os_audit"]["manifest_update_error"] = _error_record(
+                        exc
+                    )
                 continue
             manifest["os_audit"].update(
                 {
@@ -2052,6 +2380,7 @@ async def _monitor_codex_locked(
                         repo,
                         layout.os_audit_raw,
                         max_events=os_audit_max_events,
+                        trace_profile=os_audit_profile,
                     ).start()
                 )
             except Exception as exc:
@@ -2069,6 +2398,7 @@ async def _monitor_codex_locked(
                         "requested": os_audit,
                         "status": "unavailable",
                         "known_loss_detected": False,
+                        "trace_profile": os_audit_profile,
                         "error": _error_record(exc),
                     },
                 )
@@ -2126,6 +2456,50 @@ async def _monitor_codex_locked(
                 )
             startup_checkpoint("after_request_token_tap")
 
+        if harness_telemetry != "off":
+            startup_checkpoint("before_harness_telemetry")
+            try:
+                otel_trace_collector = await asyncio.to_thread(
+                    lambda: OtelTraceCollector(
+                        layout.otel_trace_raw,
+                        max_events=harness_telemetry_max_events,
+                    ).start()
+                )
+            except BaseException as exc:
+                manifest["harness_telemetry"].update(
+                    {
+                        "enabled": False,
+                        "status": "unavailable",
+                        "startup_error": _error_record(exc),
+                    }
+                )
+                atomic_json_dump(
+                    layout.otel_trace_summary,
+                    {
+                        "schema_version": "codexscope.otel.trace.v1",
+                        "requested": harness_telemetry,
+                        "status": "unavailable",
+                        "error": _error_record(exc),
+                    },
+                )
+                if harness_telemetry == "otel":
+                    raise
+                print(
+                    f"[{datetime.now().strftime('%H:%M:%S')}] harness telemetry unavailable  "
+                    f"{_error_record(exc)['message']}",
+                    flush=True,
+                )
+            else:
+                manifest["harness_telemetry"].update(
+                    {
+                        "enabled": True,
+                        "status": "running",
+                        "backend": "codex_trace_safe_otlp_http",
+                        "endpoint": otel_trace_collector.endpoint,
+                    }
+                )
+            startup_checkpoint("after_harness_telemetry")
+
         child_env = os.environ.copy()
         child_env["CODEXSCOPE_HOOK_SPOOL"] = os.fspath(layout.hooks_raw)
         child_env["CODEXSCOPE_INCLUDE_SENSITIVE"] = (
@@ -2152,6 +2526,10 @@ async def _monitor_codex_locked(
             if capture_surfaced_reasoning:
                 appserver_command.extend(
                     ["-c", "show_raw_agent_reasoning=true"]
+                )
+            if otel_trace_collector is not None:
+                appserver_command.extend(
+                    codex_trace_config_arguments(otel_trace_collector.endpoint)
                 )
             if request_token_tap is not None:
                 appserver_command.extend(
@@ -2200,7 +2578,11 @@ async def _monitor_codex_locked(
             on_disconnect=on_disconnect,
             callback_barrier=is_snapshot_boundary,
             message_interceptor=(
-                intercept_dangerous_command_approval
+                partial(
+                    intercept_dangerous_command_approval,
+                    workspace=repo,
+                    runtime_session=runtime_policy_session,
+                )
                 if security_policy == "enforce"
                 else None
             ),
@@ -2215,6 +2597,7 @@ async def _monitor_codex_locked(
             "endpoint": gateway.endpoint,
             "repo": os.fspath(repo),
             "run_dir": os.fspath(layout.root),
+            "lingmou_security_path": os.fspath(live_security_path),
             "codex_bin": codex_bin,
             "started_at": manifest["started_at"],
         }
@@ -2235,6 +2618,10 @@ async def _monitor_codex_locked(
             f"File audit:    {manifest['file_audit']['status']}", flush=True
         )
         print(f"OS audit:      {manifest['os_audit']['status']}", flush=True)
+        print(
+            f"Harness OTEL:  {manifest['harness_telemetry']['status']}",
+            flush=True,
+        )
         print(
             f"Security:      {security_policy} (pre-execution approval gate)",
             flush=True,
@@ -2261,10 +2648,18 @@ async def _monitor_codex_locked(
             persist_live_status()
         except OSError:
             pass
+        try:
+            persist_live_security()
+        except (OSError, ValueError):
+            pass
         printer.render_status(force=True)
         live_status_tick_task = asyncio.create_task(
             live_status_tick_loop(),
             name="codexscope-live-status-tick",
+        )
+        live_security_tick_task = asyncio.create_task(
+            live_security_tick_loop(),
+            name="codexscope-live-security-tick",
         )
 
         appserver_watch = asyncio.create_task(appserver.wait(), name="codexscope-appserver")
@@ -2294,6 +2689,16 @@ async def _monitor_codex_locked(
                 live_status_tick_task.cancel()
             try:
                 await live_status_tick_task
+            except asyncio.CancelledError:
+                pass
+            except BaseException as exc:
+                cleanup_errors.append(_error_record(exc))
+
+        if live_security_tick_task is not None:
+            if not live_security_tick_task.done():
+                live_security_tick_task.cancel()
+            try:
+                await live_security_tick_task
             except asyncio.CancelledError:
                 pass
             except BaseException as exc:
@@ -2338,6 +2743,56 @@ async def _monitor_codex_locked(
             except BaseException as exc:
                 cleanup_errors.append(_error_record(exc))
                 if caught is None:
+                    caught = exc
+                    caught_traceback = exc.__traceback__
+
+        # Codex flushes its trace provider while the app-server exits, so keep
+        # the loopback collector alive until after process shutdown.
+        if otel_trace_collector is not None:
+            try:
+                otel_stats = await asyncio.to_thread(otel_trace_collector.stop)
+                known_loss = bool(
+                    otel_stats.get("dropped_records")
+                    or otel_stats.get("parse_errors")
+                    or otel_stats.get("rejected_requests")
+                    or otel_stats.get("reader_stop_timeout")
+                    or otel_stats.get("persistence_errors")
+                )
+                telemetry_status = "degraded" if known_loss else "completed"
+                manifest["harness_telemetry"].update(
+                    {
+                        "status": telemetry_status,
+                        "known_loss_detected": known_loss,
+                        "collector": otel_stats,
+                    }
+                )
+                atomic_json_dump(
+                    layout.otel_trace_summary,
+                    {
+                        "schema_version": "codexscope.otel.trace.v1",
+                        "requested": harness_telemetry,
+                        "status": telemetry_status,
+                        "known_loss_detected": known_loss,
+                        "collector": otel_stats,
+                    },
+                )
+                if harness_telemetry == "otel" and known_loss and caught is None:
+                    telemetry_error = MonitorError(
+                        "strict harness telemetry reported a collection gap; "
+                        "the partial trace was retained"
+                    )
+                    caught = telemetry_error
+                    caught_traceback = telemetry_error.__traceback__
+            except BaseException as exc:
+                manifest["harness_telemetry"].update(
+                    {
+                        "status": "degraded",
+                        "known_loss_detected": True,
+                        "close_error": _error_record(exc),
+                    }
+                )
+                cleanup_errors.append(_error_record(exc))
+                if harness_telemetry == "otel" and caught is None:
                     caught = exc
                     caught_traceback = exc.__traceback__
 
@@ -2419,6 +2874,7 @@ async def _monitor_codex_locked(
                 "status": manifest["os_audit"]["status"],
                 "known_loss_detected": known_loss,
                 "scope": "appserver_descendant_process_tree",
+                "trace_profile": os_audit_profile,
                 "collector": os_stats,
             }
             if os_close_error is not None:
@@ -2638,6 +3094,8 @@ async def _monitor_codex_locked(
             manifest["file_audit"]["status"] = "not_started"
         if manifest["os_audit"].get("status") == "pending":
             manifest["os_audit"]["status"] = "not_started"
+        if manifest["harness_telemetry"].get("status") == "pending":
+            manifest["harness_telemetry"]["status"] = "not_started"
         if manifest["request_token_tap"].get("status") == "pending":
             manifest["request_token_tap"]["status"] = "not_started"
         state.apply_manifest(manifest)
@@ -2666,6 +3124,10 @@ async def _monitor_codex_locked(
                 finished_at=str(manifest["finished_at"]),
             )
         except OSError as exc:
+            cleanup_errors.append(_error_record(exc))
+        try:
+            persist_live_security()
+        except (OSError, ValueError) as exc:
             cleanup_errors.append(_error_record(exc))
 
     if caught is not None:

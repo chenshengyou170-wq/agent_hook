@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
   <meta name="referrer" content="no-referrer">
+  <meta name="application-version" content="__CODEXSCOPE_VERSION__">
   <title>灵眸 · Agent 实时行为监控</title>
   <style>
     :root {
@@ -31,16 +32,20 @@
     }
     * { box-sizing: border-box; }
     body { min-width: 320px; min-height: 100vh; margin: 0; color: var(--text); background: var(--bg); font: 15px/1.55 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; }
+    body.startup-open { overflow: hidden; }
     button { font: inherit; }
     code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-    .app { width: min(1500px, calc(100% - 32px)); margin: 0 auto; padding: 16px 0 28px; }
+    .app { width: min(1500px, calc(100% - 32px)); margin: 0 auto; padding: 16px 0 28px; transition: opacity .35s ease, filter .35s ease; }
+    body.startup-open .app { opacity: .16; filter: blur(8px); }
     .topbar { display: flex; min-height: 66px; align-items: center; justify-content: space-between; gap: 20px; padding: 0 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); }
     .brand { display: flex; align-items: center; gap: 12px; }
     .brand-mark { position: relative; width: 32px; height: 32px; border-radius: 9px; background: var(--blue); }
     .brand-mark::before, .brand-mark::after { position: absolute; inset: 8px; border: 1.5px solid #fff; border-radius: 50%; content: ""; }
     .brand-mark::after { transform: rotate(60deg); }
+    .brand-title { display: flex; align-items: center; gap: 9px; }
     .brand h1 { margin: 0; color: var(--ink); font-size: 17px; line-height: 1.25; }
     .brand p { margin: 1px 0 0; color: var(--muted); font-size: 14px; }
+    .version-badge { display: inline-flex; align-items: center; min-height: 38px; padding: 7px 14px; border: 1px solid #cdd8fa; border-radius: 999px; color: var(--blue); background: var(--blue-soft); font: 800 20px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; }
     .connection { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
     .connection-dot { width: 8px; height: 8px; border-radius: 50%; background: #b4bdca; }
     .connection.online .connection-dot { background: #1ab47b; box-shadow: 0 0 0 4px rgba(26,180,123,.11); }
@@ -160,6 +165,41 @@
     .analysis-agent-card.risk-high .analysis-item strong,
     .analysis-agent-card.risk-critical .analysis-item strong { color: var(--red-strong); }
 
+    .startup-screen { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; overflow: auto; color: #dfe8ff; background: #071226; opacity: 1; visibility: visible; transition: opacity .42s ease, visibility .42s ease; }
+    .startup-screen::before { position: absolute; width: min(760px, 82vw); height: min(760px, 82vw); border: 1px solid rgba(112,145,222,.12); border-radius: 50%; background: radial-gradient(circle, rgba(49,94,234,.2) 0, rgba(49,94,234,.06) 38%, transparent 69%); content: ""; }
+    .startup-screen::after { position: absolute; inset: 0; background-image: linear-gradient(rgba(131,153,204,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(131,153,204,.04) 1px, transparent 1px); background-size: 48px 48px; mask-image: radial-gradient(circle at center, #000, transparent 72%); content: ""; }
+    .startup-screen.is-ready { opacity: 0; visibility: hidden; pointer-events: none; }
+    .startup-card { position: relative; z-index: 1; width: min(520px, 100%); padding: 34px; border: 1px solid rgba(142,165,222,.2); border-radius: 24px; background: rgba(13,29,57,.84); box-shadow: 0 28px 90px rgba(0,0,0,.34); backdrop-filter: blur(18px); }
+    .startup-brand { display: flex; align-items: center; gap: 14px; }
+    .startup-mark { position: relative; display: grid; width: 54px; height: 54px; flex: 0 0 auto; place-items: center; border: 1px solid rgba(151,177,244,.35); border-radius: 16px; background: linear-gradient(145deg, #3d6df3, #2446ba); box-shadow: 0 12px 30px rgba(49,94,234,.32); }
+    .startup-mark::before, .startup-mark::after { position: absolute; inset: 14px; border: 1.5px solid #fff; border-radius: 50%; content: ""; }
+    .startup-mark::after { transform: rotate(60deg); }
+    .startup-brand-text { min-width: 0; }
+    .startup-kicker { margin: 0 0 2px; color: #8197c8; font-size: 11px; font-weight: 800; letter-spacing: .16em; }
+    .startup-brand h1 { margin: 0; color: #fff; font-size: 25px; line-height: 1.2; }
+    .startup-version { margin-left: auto; padding: 10px 15px; border: 1px solid rgba(142,165,222,.24); border-radius: 999px; color: #a9bce8; background: rgba(255,255,255,.035); font: 800 24px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .startup-copy { margin-top: 34px; }
+    .startup-copy h2 { margin: 0; color: #f7f9ff; font-size: clamp(24px, 5vw, 32px); line-height: 1.25; letter-spacing: -.02em; }
+    .startup-copy p { min-height: 26px; margin: 10px 0 0; color: #94a7d2; font-size: 14px; }
+    .startup-steps { display: grid; gap: 10px; margin: 28px 0 0; padding: 0; list-style: none; }
+    .startup-step { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; align-items: center; gap: 11px; min-height: 42px; padding: 0 12px; border: 1px solid rgba(142,165,222,.11); border-radius: 11px; color: #8fa2cd; background: rgba(255,255,255,.025); font-size: 13px; transition: border-color .2s ease, color .2s ease, background .2s ease; }
+    .startup-step::before { display: grid; width: 18px; height: 18px; place-items: center; border: 1px solid #566b9d; border-radius: 50%; color: transparent; content: "✓"; font-size: 11px; }
+    .startup-step span { color: #667aa9; font-size: 12px; }
+    .startup-step.is-active { border-color: rgba(91,130,235,.38); color: #e9efff; background: rgba(49,94,234,.1); }
+    .startup-step.is-active::before { border: 2px solid #6f95ff; border-top-color: transparent; animation: startup-spin .8s linear infinite; }
+    .startup-step.is-active span { color: #9bb4f5; }
+    .startup-step.is-done { color: #cdd9f6; }
+    .startup-step.is-done::before { border-color: #42c996; color: #071f1a; background: #42c996; }
+    .startup-step.is-done span { color: #70d8b2; }
+    .startup-step.is-error { border-color: rgba(244,105,94,.35); color: #ffd8d4; background: rgba(180,35,24,.1); }
+    .startup-step.is-error::before { border-color: #ef746a; color: #ef746a; content: "!"; }
+    .startup-step.is-error span { color: #ef8d85; }
+    .startup-retry { width: 100%; margin-top: 18px; padding: 10px 16px; border: 1px solid rgba(126,158,241,.45); border-radius: 10px; color: #eef3ff; background: rgba(49,94,234,.2); cursor: pointer; font-weight: 750; }
+    .startup-retry:hover { background: rgba(49,94,234,.32); }
+    .startup-retry:focus-visible { outline: 3px solid rgba(126,158,241,.38); outline-offset: 2px; }
+    .startup-footer { margin: 20px 0 0; color: #6175a4; font-size: 12px; text-align: center; }
+    @keyframes startup-spin { to { transform: rotate(360deg); } }
+
     /* The console is intended for wall displays and normal laptop viewing. */
     body { font-size: 17px; line-height: 1.6; }
     .app { width: min(1540px, calc(100% - 32px)); }
@@ -204,15 +244,43 @@
     .analysis-item span { font-size: 15px; }
     @keyframes flash { 0% { background: #eaf0ff; } 100% { background: transparent; } }
     @media (max-width: 1050px) { .workspace { grid-template-columns: 1fr; } .side { grid-template-columns: 1fr 1fr; } .feed { height: 560px; } }
-    @media (max-width: 780px) { .app { width: calc(100% - 18px); padding-top: 9px; } .context { grid-template-columns: 1fr 1fr; } .context-item:nth-child(2) { border-right: 0; } .context-item:nth-child(-n+2) { border-bottom: 1px solid var(--line); } .metrics { grid-template-columns: repeat(2,1fr); } .metric:first-child { grid-column: 1 / -1; } .analysis-board-head { align-items: flex-start; flex-direction: column; } .analysis-grid { grid-template-columns: 1fr; } .panel-head { align-items: flex-start; flex-direction: column; padding: 12px; } .feed-head { display: none; } .event { grid-template-columns: 74px minmax(0,1fr) auto; gap: 7px; } .event .source { grid-column: 1; } .event-main { grid-column: 2 / -1; grid-row: 1 / span 2; } .event > .badge:last-child { grid-column: 3; grid-row: 3; } .side { grid-template-columns: 1fr; } }
+    @media (max-width: 780px) { .app { width: calc(100% - 18px); padding-top: 9px; } .brand-title { align-items: flex-start; flex-direction: column; gap: 4px; } .context { grid-template-columns: 1fr 1fr; } .context-item:nth-child(2) { border-right: 0; } .context-item:nth-child(-n+2) { border-bottom: 1px solid var(--line); } .metrics { grid-template-columns: repeat(2,1fr); } .metric:first-child { grid-column: 1 / -1; } .analysis-board-head { align-items: flex-start; flex-direction: column; } .analysis-grid { grid-template-columns: 1fr; } .panel-head { align-items: flex-start; flex-direction: column; padding: 12px; } .feed-head { display: none; } .event { grid-template-columns: 74px minmax(0,1fr) auto; gap: 7px; } .event .source { grid-column: 1; } .event-main { grid-column: 2 / -1; grid-row: 1 / span 2; } .event > .badge:last-child { grid-column: 3; grid-row: 3; } .side { grid-template-columns: 1fr; } .startup-card { padding: 25px 20px; border-radius: 19px; } .startup-version { align-self: flex-start; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
   </style>
 </head>
-<body>
-  <main class="app">
+<body class="startup-open">
+  <div class="startup-screen" id="startup-screen" role="dialog" aria-modal="true" aria-labelledby="startup-title">
+    <section class="startup-card" aria-labelledby="startup-title">
+      <div class="startup-brand">
+        <span class="startup-mark" aria-hidden="true"></span>
+        <div class="startup-brand-text">
+          <p class="startup-kicker">LINGMOU AGENT SECURITY</p>
+          <h1>灵眸</h1>
+        </div>
+        <span class="startup-version">v__CODEXSCOPE_VERSION__</span>
+      </div>
+      <div class="startup-copy">
+        <h2 id="startup-title">正在建立安全观测视图</h2>
+        <p id="startup-message" role="status" aria-live="polite">加载监控配置与本地策略…</p>
+      </div>
+      <ol class="startup-steps" aria-label="启动进度">
+        <li class="startup-step is-active" data-startup-step="configuration">加载运行配置 <span data-startup-label>进行中</span></li>
+        <li class="startup-step" data-startup-step="connection">连接监控服务 <span data-startup-label>等待</span></li>
+        <li class="startup-step" data-startup-step="data">等待首个任务 <span data-startup-label>等待</span></li>
+      </ol>
+      <button class="startup-retry" id="startup-retry" type="button" hidden>重新连接</button>
+      <p class="startup-footer">本地运行 · 监控数据保留在当前工作区</p>
+    </section>
+  </div>
+
+  <main class="app" id="app-shell" aria-busy="true" aria-hidden="true" inert>
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true"></span>
-        <div><h1>灵眸 · Agent 实时行为监控</h1><p>工具调用与 Linux syscall 持续采集</p></div>
+        <div>
+          <div class="brand-title"><h1>灵眸 · Agent 实时行为监控</h1><span class="version-badge">v__CODEXSCOPE_VERSION__</span></div>
+          <p>工具调用与 Linux syscall 持续采集</p>
+        </div>
       </div>
       <div class="connection" id="connection"><span class="connection-dot"></span><strong id="connection-text">连接中</strong><span class="mono" id="refresh-age">—</span></div>
     </header>
@@ -326,7 +394,9 @@
       "use strict";
       const API = "/api/live-security";
       const POLL_MS = 500;
-      const state = { payload: null, filter: "all", known: new Set(), receivedAt: 0, selectedEventId: null };
+      const STARTUP_MIN_MS = 700;
+      const startupStartedAt = performance.now();
+      const state = { payload: null, filter: "all", known: new Set(), receivedAt: 0, selectedEventId: null, startupResolved: false, polling: false };
       const analysisAgentIds = ["behavior_prediction", "vulnerability_behavior", "dangerous_behavior", "overall_behavior"];
       const $ = (id) => document.getElementById(id);
       const labels = {
@@ -339,6 +409,56 @@
       };
 
       function setText(id, value) { const node = $(id); if (node) node.textContent = value ?? "—"; }
+      function setStartupStep(name, status, label) {
+        const step = document.querySelector(`[data-startup-step="${name}"]`);
+        if (!step) return;
+        step.classList.remove("is-active", "is-done", "is-error");
+        if (status) step.classList.add(`is-${status}`);
+        const statusLabel = step.querySelector("[data-startup-label]");
+        if (statusLabel) statusLabel.textContent = label;
+      }
+      function hasStartedTurn(payload) {
+        return typeof payload?.turn_id === "string" && payload.turn_id.trim().length > 0;
+      }
+      function waitForFirstPrompt() {
+        if (state.startupResolved) return;
+        setStartupStep("configuration", "done", "已加载");
+        setStartupStep("connection", "done", "已连接");
+        setStartupStep("data", "active", "等待提示词");
+        setText("startup-title", "灵眸已就绪，等待首个任务");
+        setText("startup-message", "请在 Codex 中发送第一条提示词；任务开始后将自动进入实时控制台。");
+        $("startup-retry").hidden = true;
+      }
+      function completeStartup() {
+        if (state.startupResolved) return;
+        state.startupResolved = true;
+        setStartupStep("configuration", "done", "已加载");
+        setStartupStep("connection", "done", "已连接");
+        setStartupStep("data", "done", "已就绪");
+        setText("startup-title", "安全观测视图已就绪");
+        setText("startup-message", "实时行为证据与分析 Agent 已同步。即将进入控制台…");
+        $("startup-retry").hidden = true;
+        const remaining = Math.max(120, STARTUP_MIN_MS - (performance.now() - startupStartedAt));
+        window.setTimeout(() => {
+          document.body.classList.remove("startup-open");
+          const appShell = $("app-shell");
+          appShell.setAttribute("aria-busy", "false");
+          appShell.setAttribute("aria-hidden", "false");
+          appShell.removeAttribute("inert");
+          const screen = $("startup-screen");
+          screen.classList.add("is-ready");
+          window.setTimeout(() => { screen.hidden = true; }, 460);
+        }, remaining);
+      }
+      function showStartupError(error) {
+        if (state.startupResolved) return;
+        setStartupStep("configuration", "done", "已加载");
+        setStartupStep("connection", "error", "连接失败");
+        setStartupStep("data", "", "等待");
+        setText("startup-title", "监控服务尚未就绪");
+        setText("startup-message", `${error.message}。启动监控后可自动重连，或点击下方按钮重试。`);
+        $("startup-retry").hidden = false;
+      }
       function number(value) { const parsed = Number(value); return Number.isFinite(parsed) ? Math.round(parsed).toLocaleString("zh-CN") : "0"; }
       function timeLabel(value) { if (!Number.isFinite(Number(value)) || Number(value) <= 0) return "—"; return new Date(Number(value) * 1000).toLocaleTimeString("zh-CN", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3 }); }
       function sourceClass(value) { return value === "linux_strace" || value === "linux_inotify" ? "syscall" : value === "codex_approval" || value === "codexscope_policy" ? "approval" : ""; }
@@ -620,9 +740,12 @@
         const selected = selectedEvent(payload);
         renderFeed(); renderCurrent(selected); renderAnalysis(payload); renderEnforcement(payload, selected);
         $("error").classList.remove("visible");
+        if (hasStartedTurn(payload)) completeStartup(); else waitForFirstPrompt();
       }
 
       async function poll() {
+        if (state.polling) return;
+        state.polling = true;
         try {
           const response = await fetch(API, { cache: "no-store", headers: { Accept: "application/json" } });
           if (!response.ok) throw new Error(`实时接口返回 ${response.status}`);
@@ -632,6 +755,9 @@
         } catch (error) {
           const connection = $("connection"); connection.className = "connection offline"; setText("connection-text", "实时数据不可用");
           const banner = $("error"); banner.textContent = `${error.message}。请先运行 codexscope monitor，再使用 codexscope attach。`; banner.classList.add("visible");
+          showStartupError(error);
+        } finally {
+          state.polling = false;
         }
       }
 
@@ -653,10 +779,23 @@
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault(); selectFeedEvent(event.target);
       });
+      $("startup-retry").addEventListener("click", () => {
+        $("startup-retry").hidden = true;
+        setStartupStep("connection", "active", "连接中");
+        setStartupStep("data", "", "等待");
+        setText("startup-title", "正在建立安全观测视图");
+        setText("startup-message", "正在重新连接本地监控服务…");
+        poll();
+      });
       window.setInterval(() => { if (state.receivedAt) setText("refresh-age", `${((Date.now() - state.receivedAt) / 1000).toFixed(1)}s`); }, 200);
+      setStartupStep("configuration", "done", "已加载");
+      setStartupStep("connection", "active", "连接中");
+      setText("startup-message", "正在连接本地监控服务…");
       try {
         const initial = JSON.parse($("initial-live-security")?.textContent || "{}");
-        if (initial.schema_version === "codexscope.live-security.v1") render(initial);
+        if (initial.schema_version === "codexscope.live-security.v1") {
+          render(initial);
+        }
       } catch (error) {
         // The polling path below remains authoritative.
       }

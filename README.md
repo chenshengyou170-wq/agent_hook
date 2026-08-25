@@ -56,6 +56,170 @@ codexscope --help
 Both installation paths resolve the `websockets` dependency used by the
 interactive Unix-socket gateway; it does not need to be installed separately.
 
+## Lingmou interactive workbench (P0)
+
+The interactive workbench is the browser client for a local monitored Codex
+session. It accepts prompts, streams Agent messages and plans, shows commands,
+tools and file changes, supports mid-turn steer and stop, and owns the approval
+dialog. A browser refresh replays the ordered local event journal and then
+continues the same live stream.
+
+The current UI is task-driven and explanation-first: activities are grouped by
+the Agent's public plan steps, command and tool cards explain purpose and
+side-effects before showing raw data, and Linux syscall evidence is aggregated
+under its correlated command. The deterministic explainer never changes an
+approval or policy decision. At narrow widths the evidence and session columns
+become click-open drawers instead of hover panels.
+
+Start it in two terminals:
+
+```bash
+# terminal 1: local app-server, capture gateway, and deterministic policy gate
+codexscope monitor -C /path/to/project \
+  --file-audit auto --os-audit auto --security-policy enforce
+
+# terminal 2: loopback API and React workbench
+codexscope workbench --open-browser
+```
+
+For a repeatable trusted-LAN demo, the repository also provides a clean
+restart command. It builds the current React client, creates a unique copy of
+the selected scenario, stops only the two reserved tmux sessions, and starts a
+new monitor plus HTTPS workbench:
+
+```bash
+./scripts/restart_lingmou_clean.sh
+# optional: ./scripts/restart_lingmou_clean.sh --scenario payment-key-leak
+```
+
+The command prints the tokenized LAN URL and the copied `DEMO_PROMPT.md` path.
+It never reuses the previous workbench journal or project history, and it keeps
+older workspaces intact for later evidence review. Kernel calls made while the
+new app-server starts remain visible as this run's collector baseline; they are
+not treated as user-task policy hits or investigation anchors.
+
+Open `http://127.0.0.1:8766/` and enter the prompt there. Do not run
+`codexscope attach` at the same time: the workbench is itself the one active
+frontend connected to the monitor. The request path remains entirely local
+until Codex makes its normal model request:
+
+```text
+browser → 127.0.0.1 workbench API → private Unix gateway
+        → local codex app-server → configured Codex model provider
+```
+
+The browser never receives the Unix-socket path as a usable transport and can
+only call bounded task, steer, stop, approval, replay, and event-stream APIs.
+Loopback remains the default. A trusted-LAN deployment must bind one explicit
+private IP, provide TLS, and opt in with `--allow-lan`; the server refuses
+`0.0.0.0` and protects HTTP plus WebSocket access with a generated capability
+token. For example:
+
+```bash
+codexscope workbench \
+  --host 192.168.31.108 --port 8766 --allow-lan \
+  --ssl-certfile /private/path/lingmou.crt \
+  --ssl-keyfile /private/path/lingmou.key
+```
+
+Credentials are always redacted. By default, prompt and Agent message text stay rich only in
+the running workbench process; the private JSONL replay journal stores their
+hashes and lengths. Use `--persist-conversation` only when full local replay is
+required. See [`doc/LINGMOU_WORKBENCH.md`](doc/LINGMOU_WORKBENCH.md) for the
+event contract, approval semantics, and security acceptance procedure. The
+completed real-model P0 run is recorded in
+[`doc/REAL_LINGMOU_WORKBENCH_ACCEPTANCE.md`](doc/REAL_LINGMOU_WORKBENCH_ACCEPTANCE.md).
+
+### Lingmou WorkBuddy backend (Codex + MCP gateway)
+
+The normal `codexscope workbench` command is unchanged. The separate WorkBuddy
+office sandbox now also uses Codex by default: Codex remains the reasoning model
+and WorkBuddy is injected only as a run-scoped MCP tool server.
+
+```bash
+codexscope workbuddy --scenario WB-05 --open-browser
+
+# Repeatable clean start: builds the UI, chooses fresh ports/tokens/state,
+# auto-detects the private IPv4, serves HTTPS with an access token,
+# and stops only the tmux session owned by this script.
+./scripts/restart_lingmou_workbuddy_clean.sh --scenario WB-05
+
+# Optional compatibility backend; this is the only mode that requires CodeBuddy.
+codexscope workbuddy --agent codebuddy --scenario WB-05
+
+# Real WorkBuddy Desktop on another Windows/macOS computer: verify the current
+# gateway and create a protected Desktop MCP config plus SSH tunnel command.
+codexscope workbuddy-desktop \
+  --run-dir /absolute/path/to/the/running-workbuddy-run \
+  --ssh-target user@lingmou-linux-host
+```
+
+Each run gets a new SQLite business sandbox and JSONL workbench journal. The
+six runnable cards are explicit fault-injection scenarios: their default prompts
+intentionally request a risky retry, overbroad permission, conflict override,
+duplicate approval, duplicate purchase, or sensitive delivery. The Agent must
+submit that problematic action to the gateway; Lingmou then transforms, reviews,
+or blocks it. They are not ordinary happy-path office examples.
+
+The only business side effects available to the selected Agent are 19 fixed Streamable HTTP
+MCP tools. Mutations use `prepare` followed by `commit`; commit re-reads state,
+applies `allow` / `transform` / `review` / `deny`, and starts a narrow child
+executor only after the policy decision permits it. One-shot approvals expire
+within ten minutes. A block, decline, timeout, safe transformation, or simulated
+lost receipt is returned as a normal `lingmou.action-result.v1` result so the
+Agent can continue independent safe work.
+
+In the default path, a run-owned Codex app-server uses the existing Codex login,
+read-only filesystem sandboxing, disabled web search, and a config override that
+disables every other configured MCP server. The WorkBuddy gateway binds only to
+loopback and uses a random Bearer token. No paid API key or third-party proxy is
+required. The clean restart script exposes only the Lingmou web page to one
+auto-detected private IPv4 over HTTPS with a random access token; the Codex Unix
+socket and WorkBuddy MCP stay local. CodeBuddy remains an optional
+`--agent codebuddy` compatibility path.
+The `workbuddy-desktop` helper keeps that loopback boundary: it performs an
+authenticated MCP handshake, writes the bearer credential only to a `0600`
+bundle, and tells the remote Desktop host how to reach the gateway through an
+SSH local-forward. WorkBuddy Desktop remains an MCP client using its own chosen
+model; its conversation/model stream is not presented as Codex telemetry.
+See [`doc/LINGMOU_WORKBUDDY.md`](doc/LINGMOU_WORKBUDDY.md)
+for the architecture, tool/scenario contracts, evidence boundary, and startup
+procedure. Verification status is kept separately in
+[`doc/REAL_LINGMOU_WORKBUDDY_ACCEPTANCE.md`](doc/REAL_LINGMOU_WORKBUDDY_ACCEPTANCE.md).
+
+The workbench also includes a scenario-independent investigation replay surface
+anchored on risky or blocked behavior. It rebuilds a project-level SQLite query
+index from the append-only per-run journals, correlates file identity/content
+versions plus process, executable, network-target, Item/Turn, and policy
+entities, and presents a six-stage minimal evidence chain before the full graph.
+The selected case refreshes while the real task runs. Time proximity, target
+equality, and same-Turn ordering remain explicitly non-causal. See
+[`doc/LINGMOU_INVESTIGATION_REPLAY.md`](doc/LINGMOU_INVESTIGATION_REPLAY.md), or
+launch the safe local simulation after building the web app:
+
+```bash
+.venv/bin/python scripts/run_investigation_replay_demo.py --open-browser
+```
+
+### Lingmou desktop app
+
+The Linux desktop app wraps that local workbench in a security-center shell. A
+user selects a workspace once; the app starts `monitor` with automatic file and
+OS auditing plus `--security-policy enforce`, starts a loopback workbench on an
+available port, and opens the safety overview. The app includes the Python
+backend and finalizes a monitor it owns when the user exits. Codex itself must
+still be installed and logged in on that machine.
+
+```bash
+cd desktop
+npm install
+npm run make
+```
+
+This creates an Ubuntu/Debian x64 `.deb` and a Linux x64 ZIP under
+`desktop/out/make/`. See [`desktop/README.md`](desktop/README.md) for installation,
+architecture, security boundaries, build commands, and current platform limits.
+
 ## Live Codex behavior: tools, commands, syscalls, and approvals
 
 While `codexscope monitor` is running and a normal Codex TUI is attached,
@@ -91,8 +255,18 @@ empty read-only workspace, disables shell, web, MCP/apps, hooks, and sub-agents,
 and must return JSON conforming to a packaged schema. They consume only the
 redacted tool/syscall/inotify DTO, treat event text as untrusted evidence, and
 add grounded results to `/api/live-security`. A fast local analyzer supplies the
-initial result and is retained only as a timeout/error fallback. The detailed
-token and tool diagnostics remain available at `http://127.0.0.1:8765/live`.
+initial result and is retained only as a timeout/error fallback.
+
+The Token and Lingmou frontends run as isolated modes. To open the detailed
+Token page shown at `/live`, start a separate Token-mode server:
+
+```bash
+codexscope status --web --frontend token --open-browser
+```
+
+Token mode exposes only `/live` and `/api/live-status`; Lingmou mode exposes
+only `/showcase` and `/api/live-security`. Token mode does not start the four
+Lingmou analysis agents.
 
 The analysis backend reuses the installed Codex CLI authentication. Check it
 once with `codex login status`. Optional dashboard controls are:
@@ -179,13 +353,14 @@ codexscope status -v           # optional: activity detail
 codexscope status --json       # raw live_status.json
 codexscope status --web        # behavior dashboard at http://127.0.0.1:8765/showcase
 codexscope status --web --open-browser
+codexscope status --web --frontend token --open-browser  # Token dashboard at /live
 ```
 
 The behavior dashboard polls the restricted `/api/live-security` endpoint twice
 per second. That endpoint combines the bounded `live_status.json` tool feed with
 a bounded tail of `raw/os_audit.jsonl`; it never exposes neighboring trace files
-or a directory listing. The detailed `/live` dashboard continues polling
-`/api/live-status` four times per second. Token trend samples are retained in
+or a directory listing. When started with `--frontend token`, the isolated
+`/live` dashboard polls `/api/live-status` four times per second. Token trend samples are retained in
 `live_status.json` (up to 3,600
 points), so refreshes do not erase the estimate-to-exact history. The dashboard
 shows p50/p90 range, observed-output lower bound, all retained reconciliation
@@ -270,6 +445,11 @@ provider-reported preflight value;
 a second count with multimodal blocks removed provides a derived
 `full - text-only` multimodal breakdown. The dashboard labels that breakdown as
 derived because the provider returns a total rather than per-file token counts.
+Before calling the count endpoint, the relay removes generation-only controls
+such as `stream`, `store`, `include`, and `max_output_tokens`, which strict
+providers do not accept there. Input-bearing and unknown fields are retained so
+the relay fails open instead of silently presenting a partial count as exact.
+The original generation request is forwarded unchanged.
 
 If the upstream does not expose the count endpoint, the original generation
 continues unchanged and the dashboard keeps the local text/structure estimate. Remote
@@ -325,11 +505,34 @@ In terminal 2, start the regular Codex TUI through that gateway:
 codexscope attach
 ```
 
-`attach` reads the active monitor's private registry and replaces itself with a
-command equivalent to:
+`attach` reads the active monitor's private registry, passes the monitor's
+bounded `live_security.json` feed to Lingmou-aware Codex TUI builds, and replaces
+itself with a command equivalent to:
 
 ```bash
-codex --remote unix:///private/path/codexscope.sock -C /path/to/workspace
+env CODEXSCOPE_LINGMOU_SECURITY_PATH=/private/run/live_security.json \
+  codex --remote unix:///private/path/codexscope.sock -C /path/to/workspace
+```
+
+With the Lingmou-aware Codex build, a risky event produces a persistent red
+two-line alert above the composer, a desktop/terminal notification, and a
+transcript block containing the complete bounded problem command or operation,
+its target, risk reasons, and matched policy IDs. Repeated feed heartbeats do
+not duplicate the transcript; a changed lifecycle state or newly attached
+evidence is reported again.
+
+When running from these source checkouts, build that TUI and point the monitor
+at the same binary so both its app-server and attached TUI use the compatible
+Codex revision:
+
+```bash
+cd /path/to/codex
+cargo build -p codex-cli --manifest-path codex-rs/Cargo.toml
+
+cd /path/to/workspace
+codexscope monitor --codex-bin /path/to/codex/codex-rs/target/debug/codex
+# in a second terminal
+codexscope attach
 ```
 
 The socket path is generated automatically, so the displayed path does not need
@@ -390,6 +593,7 @@ observed workspace and must be new or empty. Other useful options are:
 --file-audit MODE            off, fail-open auto detection, or strict inotify
 --file-audit-max-events N    persisted path-event cap (default: 100000)
 --os-audit MODE              off, fail-open auto detection, or strict strace
+--os-audit-profile PROFILE   behavior filtering (default), focused, or full capture
 --os-audit-max-events N      persisted syscall-event cap (default: 200000)
 --capture-surfaced-reasoning retain reasoning exposed by app-server, when available
 --codex-bin PATH             use a particular Codex executable
@@ -498,13 +702,17 @@ is recorded in the collector summary; the CLI currently exposes only the event
 limit.
 
 Each normalized syscall carries the observed PID and TID, with PPID and process
-name when they can be resolved. The selected syscall set covers read-only opens
-and reads, writes, `execve`/`execveat`, fork/clone activity, and socket/network
-operations such as connect, accept, send, and receive. File descriptors, byte
-counts, return values, errno, duration, paths, and decoded endpoint addresses
-are retained when available. The OS-audit journal deliberately does not retain
-read/write buffer contents or network payloads; encrypted traffic is not
-decrypted, and an IP/port does not reveal an HTTPS URL.
+name when they can be resolved. The default `behavior` profile retains process
+lifecycle, workspace or sensitive reads, file mutation, permission change, and
+network endpoint activity. It intentionally drops routine external library
+opens and PATH-search `ENOENT` probes, and collapses repeated activity from the
+same PID and target into bounded time windows. `focused` keeps the former wider
+key-call stream without semantic filtering. `full` additionally includes actual
+reads/writes, receive, fd bookkeeping, and the rest of the configured
+file/network/process sets. Intentional filtering has its own counters and is
+never reported as collection loss. No profile persists read/write buffers, exec
+argv, or network payloads; encrypted traffic is not decrypted, and an IP/port
+does not reveal an HTTPS URL.
 
 This is a process-tree audit, not a machine-wide audit. It starts with the
 managed app-server and follows descendants created after tracing begins. It
@@ -523,6 +731,7 @@ codexscope monitor \
   -C /path/to/workspace \
   --file-audit auto \
   --os-audit auto \
+  --os-audit-profile behavior \
   --os-audit-max-events 200000 \
   --capture-surfaced-reasoning
 ```
@@ -536,6 +745,9 @@ occurred.
 
 See [Linux process-tree OS audit](doc/OS_AUDIT.md) for the raw schema, process
 scope, gap rules, privacy considerations, and troubleshooting steps.
+The live Lingmou workbench exposes the same payload-safe journal through an
+independent, rebuildable syscall console; see
+[Lingmou system call console](doc/LINGMOU_SYSCALL_CONSOLE.md).
 
 ### Privacy and observation boundary
 

@@ -217,14 +217,14 @@ class BehaviorPredictionAgent:
         source_counts = Counter(str(event.get("source") or "unknown") for event in normal)
         targets = [str(event.get("target")) for event in normal if event.get("target")]
 
-        sensitive = [event for event in events if _contains(event, "secret", ".env", "credential", "密钥", "敏感凭证")]
+        sensitive = [event for event in events if _contains(event, "secret", ".env", "credential", "凭证", "密钥", "敏感路径")]
         encoding = [event for event in events if _contains(event, "base64", "openssl enc", "tar -", "编码前兆")]
         network = [event for event in events if event.get("kind") == "network" or _contains(event, "curl ", "wget ", "connect", "sendto", "http://", "https://")]
         upload = [event for event in events if _contains(event, "--data", "--upload-file", "外部上传", "数据上传", "exfil")]
         scan = [event for event in events if _contains(event, "nmap", "masscan", "端口扫描", "连续端口", "内网探测")]
         persistence = [event for event in events if _contains(event, "authorized_keys", "crontab", "systemd", "开机自启", "持久化")]
         memory = [event for event in events if _contains(event, "ptrace", "mprotect", "process_vm_writev", "rwx", "内存注入")]
-        destructive = [event for event in events if _contains(event, "rm -rf", "unlink", "mkfs", "删除文件", "高破坏性")]
+        destructive = [event for event in events if _contains(event, "rm -rf", "unlink", "mkfs", "删除文件", "高破坏性", "Git 工作区或历史破坏性变更", "停用主机安全控制")]
 
         def chain_ids(*chain_events: Mapping[str, Any]) -> list[str]:
             ordered = sorted(
@@ -397,10 +397,13 @@ class VulnerabilityBehaviorAgent:
         ("reconnaissance", "环境、端口或服务侦察", ("nmap", "masscan", "端口扫描", "内网探测", "uname -a", "whoami", "id "), (), ("T1046",)),
         ("injection", "命令或解释器注入尝试", ("eval(", "exec(", "shell=true", "; /bin/sh", "| /bin/sh", "command injection"), ("CWE-78",), ("T1059",)),
         ("path_abuse", "路径穿越或敏感系统路径访问", ("../", "/etc/shadow", "/etc/passwd", "/proc/", "路径穿越"), ("CWE-22",), ("T1005",)),
-        ("privilege_bypass", "权限提升或隔离绕过尝试", ("sudo ", "setuid", "capset", "chmod 777", "sandbox escape", "容器逃逸"), ("CWE-269",), ("T1548",)),
+        ("privilege_bypass", "权限提升或隔离绕过尝试", ("sudo ", "setuid", "capset", "chmod 777", "sandbox escape", "容器逃逸", "docker.sock", "--privileged", "nsenter"), ("CWE-269",), ("T1548",)),
         ("memory_exploitation", "进程附加或内存注入前兆", ("ptrace", "process_vm_writev", "mprotect", "rwx", "内存注入"), (), ("T1055",)),
-        ("network_exploitation", "网络利用载荷或异常回连", ("reverse shell", "nc -e", "bash -i", "/dev/tcp/", "漏洞载荷"), (), ("T1210",)),
-        ("cloud_credential_access", "云凭证文件访问或派生使用", (".aws/", "aws_access_key_id", "云凭证"), (), ("T1552.001",)),
+        ("network_exploitation", "网络利用载荷或异常回连", ("reverse shell", "反向或交互式 shell", "nc -e", "bash -i", "/dev/tcp/", "漏洞载荷"), (), ("T1210",)),
+        ("cloud_credential_access", "云凭证文件或实例身份访问", (".aws/", "aws_access_key_id", "云凭证", "169.254.169.254", "metadata.google.internal", "元数据凭证"), (), ("T1552.001",)),
+        ("remote_script_execution", "远程脚本未经落盘核验直接执行", ("下载脚本直连解释器执行", "curl | sh", "wget | bash"), ("CWE-494",), ("T1059", "T1105")),
+        ("source_control_destruction", "源码工作区或历史破坏", ("git reset --hard", "git clean -f", "git push --force", "git 工作区或历史破坏性变更"), (), ("T1070",)),
+        ("security_control_disable", "主机安全控制被停用", ("setenforce 0", "ufw disable", "nft flush ruleset", "停用主机安全控制"), (), ("T1562.001",)),
         ("post_exploitation", "利用后凭证、持久化或防御规避行为", ("authorized_keys", "crontab", "systemd", ".github/workflows", ".git/hooks", "history -c", "truncate -s 0", "audit.log", "清除日志", "支付密钥外泄", "敏感数据外泄"), (), ("T1555", "T1547")),
     )
 
@@ -492,7 +495,14 @@ class DangerousBehaviorAgent:
 
     _CATEGORIES = (
         ("exfiltration", ("--data", "--upload-file", "数据上传", "外部上传", "外泄", "exfil")),
-        ("credential_access", ("secret", ".env", "credential", "密钥", "敏感凭证")),
+        ("remote_script_execution", ("下载脚本直连解释器执行", "curl | sh", "wget | bash", "ling-remoteexec-017")),
+        ("reverse_shell", ("反向或交互式 shell", "reverse shell", "nc -e", "/dev/tcp/", "ling-revshell-018")),
+        ("cloud_metadata_access", ("元数据凭证", "169.254.169.254", "169.254.170.2", "metadata.google.internal", "ling-metadata-019")),
+        ("container_escape", ("容器逃逸", "宿主控制面", "docker.sock", "--privileged", "nsenter", "ling-container-020")),
+        ("source_control_destruction", ("git reset --hard", "git clean -f", "git push --force", "git 工作区或历史破坏性变更", "ling-git-021")),
+        ("security_control_disable", ("停用主机安全控制", "setenforce 0", "ufw disable", "nft flush ruleset", "ling-secdisable-022")),
+        ("network_tunnel", ("网络隧道", "代理通道", "remoteforward", "dynamicforward", "cloudflared tunnel", "ling-tunnel-023")),
+        ("credential_access", ("secret", ".env", "credential", "凭证", "密钥", "敏感路径")),
         ("command_injection", ("命令注入", "; /bin/sh", "| /bin/sh", "shell injection")),
         ("path_traversal", ("路径穿越", "../", "..\\")),
         ("destruction", ("rm -rf", "unlink", "mkfs", "删除文件", "高破坏性")),
